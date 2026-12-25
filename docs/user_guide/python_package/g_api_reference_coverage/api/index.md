@@ -1,4 +1,4 @@
-# API Reference (cellucid-python)
+# API Reference (Python package)
 
 This section is the **canonical reference** for the public `cellucid` Python API (and the `cellucid` CLI).
 

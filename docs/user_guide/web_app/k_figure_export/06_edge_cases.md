@@ -192,7 +192,7 @@ warn afterwards — it stops before rendering anything and says what is in the
 way.
 
 ```{figure} ../../../_static/screenshots/figure_export/read-export-blocked-dialog.png
-:alt: The Export blocked dialog over the app in Volumetric smoke cloud mode: "Cellucid will not create an export that differs from the active view", The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.
+:alt: The Export blocked dialog over the app in Volumetric smoke cloud mode with the download set to SVG in Full vector: "Cellucid will not create an export that differs from the active view", The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.
 :width: 1440px
 
 Pressing **Export** in the Volumetric smoke cloud mode with a file of
@@ -310,9 +310,9 @@ the export is blocked (above). With **Emphasize selection** on, the cells that
 are not selected are inked in the gray beneath the selected ones, since the
 ink has no per-cell transparency to fade them.
 
-```{figure} ../../../_static/screenshots/figure_export/read-export-blocked-density-ink.svg
-:alt: Placeholder for a screenshot of the Export blocked dialog over a view in Density ink with the download set to SVG in Full vector, naming Hybrid, PNG or another shader quality as the way out.
-:width: 480px
+```{figure} ../../../_static/screenshots/figure_export/read-export-blocked-density-ink.png
+:alt: The Export blocked dialog over a view in Density ink with the download set to SVG in Full vector: "Density ink cannot be drawn as vector circles" with its reason (choose Hybrid or PNG, or another shader quality), and the Back button.
+:width: 1440px
 
 Asking for a **Full vector** SVG of a `Density ink` view: the dialog says why
 it cannot be, and what to choose instead.
@@ -485,9 +485,9 @@ The graph blocks an export only when its switch cannot be read (**PAGA
 overlay state unavailable**), as for the vector field: then whether the view
 draws it is unknown, and the export is refused rather than guessed.
 
-```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.svg
-:alt: Placeholder for an exported figure of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1 and its row in the legend.
-:width: 480px
+```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.png
+:alt: The Figure export panel's preview of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1, and its row in the legend.
+:width: 962px
 
 A figure with the PAGA graph, and its key in the legend.
 ```

@@ -541,6 +541,17 @@ values is another version now: {ref}`compute-record-result-code`), `compute.resu
 (refused naming the results computed from it unless they go too),
 `compute.price`, `compute.cancel`.
 
+A move that arrives names its results before its mount has looked for their
+values. What an agent asks of a result meanwhile (`compute.list`,
+`compute.result`, `compute.make`, a picture of its diagnostic) waits until each
+was looked for (`computed-data.js` `looked`): `ready` is what an agent goes on
+with, and is never said of values nobody has looked for.
+
+A result made again keeps its place in the queue until the mount has brought its
+values, as a run keeps its own until it is committed (`run.js` `make` hands
+`computed-data.js` `make` what ends it). A result whose run is over is so never
+listed as `not-made`, with a Make that would compute it a second time.
+
 #### The price of a method in two parts
 
 The run plans a method's second part on a chain of its own, handed what its

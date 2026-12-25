@@ -47,7 +47,7 @@ def applied_records(uns: Any, key: str, model: str) -> list[dict[str, Any]]:
     def refusal(why: object) -> RoundTripError:
         return RoundTripError(
             "object-record",
-            f"This version of cellucid cannot read adata.uns['cellucid']['{key}'], which an earlier apply or copy wrote: {why}. "
+            f"This version of Cellucid cannot read adata.uns['cellucid']['{key}'], which an earlier apply or copy wrote: {why}. "
             f"Delete it (del adata.uns['cellucid']['{key}']) and go on; everything else that was written stays.",
         )
 

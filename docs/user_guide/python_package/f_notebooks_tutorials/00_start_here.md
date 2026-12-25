@@ -67,7 +67,7 @@ When you call `show_anndata(...)` in a notebook, Cellucid:
 1) checks the dataset (an in-memory AnnData is served in priority order,
    made as the viewer reads it), and
 2) shows a notebook widget in the cell's output. Your browser loads the
-   Cellucid app from `https://www.cellucid.com` inside it, and the app reads
+   Cellucid app from `https://app.cellucid.com` inside it, and the app reads
    the dataset from the kernel through the notebook's own connection. No port
    is opened and no server address is involved.
 
@@ -77,7 +77,7 @@ kernel while it is idle, and the next cell reads it. If “nothing shows up”,
 it is almost always one of these:
 - the notebook cannot show widgets (JupyterLab or Notebook 7 without
   `anywidget` where the notebook server runs),
-- the browser cannot load the app from www.cellucid.com (a blocking network:
+- the browser cannot load the app from app.cellucid.com (a blocking network:
   host a copy and pass `web_source_url=`),
 - the code is not running in a notebook (a script: use
   `cellucid.AnnDataViewer(...)` for a browser tab).
@@ -97,7 +97,7 @@ If you plan to follow the workflows using `AnnData`, install the common ecosyste
 ## Network requirement
 
 In a notebook, the **browser** loads the Cellucid app from
-`https://www.cellucid.com` (or the copy you name with `web_source_url=`); the
+`https://app.cellucid.com` (or the copy you name with `web_source_url=`); the
 kernel needs no internet, and your data never leaves it except to that page.
 A browser-tab viewer (`AnnDataViewer`, `serve_anndata`, `cellucid serve`)
 instead serves a verified copy of the app from this machine; see
@@ -168,7 +168,7 @@ It waits for nothing and answers:
 1) **No output at all** → install `anywidget` in the notebook server's
    environment and reload the page.
 2) **An output that stays empty** → the browser cannot load
-   www.cellucid.com; host a copy and pass `web_source_url=`.
+   app.cellucid.com; host a copy and pass `web_source_url=`.
 3) **A call raises "waits for the viewer"** → run it in a later cell; the
    viewer is heard between cells ({doc}`06_cellucid_in_your_pipeline_python_and_r`).
 4) **A plain script** → `cellucid.AnnDataViewer(...)` opens the viewer in a

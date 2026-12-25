@@ -2246,7 +2246,7 @@ def test_a_file_from_a_newer_cellucid_is_newer_never_damaged(tmp_path: Path) -> 
     assert str(refusal.value) == newer_session_message("99.0.0", package_version())
     assert str(refusal.value) == (
         f"This session was written by a newer Cellucid (99.0.0) than this package reads ({package_version()}); "
-        "update the cellucid package to read it."
+        "update the Cellucid package to read it."
     )
     # A newer file this package reads is read.
     _rewrite(GOLDEN, lambda manifest, chunks: manifest["app"].__setitem__("version", "99.0.0"), tmp_path / "fine.cellucid-session")

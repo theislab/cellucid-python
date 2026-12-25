@@ -12,8 +12,8 @@ If you prefer to learn by definition-first, read {doc}`04_ui_glossary_terminolog
 
 ## What a visit begins with
 
-```{figure} ../../../_static/screenshots/web_app/welcome-startup.png
-:alt: The window a first visit to Cellucid begins with: Open a file, Open a folder, and the sample datasets, each with its maps and its cells.
+```{figure} ../../../_static/screenshots/web_app/start.png
+:alt: Cellucid at a first visit: in the empty viewer stand Open a file, Open a folder, and the sample datasets, each with its maps and its cells.
 :width: 1440px
 
 A first visit opens no dataset by itself: a file, a folder and the samples are
@@ -24,20 +24,16 @@ where Cellucid makes the first one) and how many cells it holds.
 - **Open a file…** and **Open a folder…** take your own data; every other way
   is in {doc}`../b_data_loading/01_loading_options_overview`.
 - A **sample** opens with one click.
-- {kbd}`Escape`, or a click outside the card, closes the window; the same ways
-  to open data then stand where the cells will be.
-- **When you come back**, your last dataset opens behind the window with your
-  work on it. The filled button says how far it is and takes you to it; the
-  others you opened stand below, under **My datasets**. A file the browser may
-  not read again by itself is first in that list instead: one click opens it
-  (Firefox and Safari ask you to choose it again), as it does a sample you
-  opened last.
-- **Start over** closes what is open, or stops what is opening. Your work on it
-  is kept, and it stays first in the list.
-- The **logo** at the top of the panel shows the window again at any time.
+- **When you come back**, your last dataset opens by itself, with your work on
+  it. A file the browser may not read again by itself stands first in the empty
+  viewer instead, under **My datasets**: one click opens it (Firefox and Safari
+  ask you to choose it again), as it does a sample you opened last.
+- **Start over**, beside **Open data** in the Session section, closes what is
+  open, or stops what is opening, and brings you back here. Your work on it is
+  kept, and it stands first in the list.
 
 A link that names its data, `cellucid serve` and a viewer from Python or R open
-that data at once, without the window.
+that data at once.
 
 ```{figure} ../../../_static/screenshots/web_app/startup-loaded-build.png
 :alt: The Suo atlas loaded, with every sidebar section collapsed so the footer shows, ending in the Version and Build line.
@@ -67,7 +63,7 @@ picture are always describing the same thing.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/app-overview-cell-type.png
-:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 3D embedding fills the canvas in the matching colors.
+:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 2D embedding fills the canvas in the matching colors.
 :width: 1440px
 
 The same sample colored by `cell_type`, with the other sections collapsed so
@@ -154,16 +150,16 @@ choosing in one clears the other two.
 Coloring by a gene looks like this:
 
 ```{figure} ../../../_static/screenshots/web_app/window-color-by-gene-ins1.png
-:alt: The whole window colored by expression of the gene Ins1 on a Viridis scale from 0 to 1260, almost every cell dark and a small patch at the foot of the lower-right arm bright, with the continuous legend in the sidebar.
+:alt: The whole window colored by expression of the gene Ins1 on a log color scale (Viridis) from 1 to 1,260: the beta-cell arm at the upper right bright, the other cells that have the gene dark, the cells with none gray, and the continuous legend in the sidebar.
 :width: 1440px
 
-`Ins1` on the Pancreas sample, on a linear scale: dark means little or none of
-the gene, bright means much.
+`Ins1` on the Pancreas sample: bright means much of the gene, dark means little,
+gray means none.
 ```
 
 Counts open on a **Log color scale** (its switch is in the legend), with the cells
-that have none of the gene in gray. That tells little from much; on the linear
-scale of the picture only a small patch at the foot of the beta-cell arm is bright.
+that have none of the gene in gray. That tells little from much; on a linear
+scale only the beta cells with the most of it are bright.
 
 The legend says `Values: raw counts`: this sample stores the counts, and a cell
 sequenced deeper has more of every gene. The **Normalize + log** button there

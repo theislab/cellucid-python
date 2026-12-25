@@ -42,7 +42,7 @@ from cellucid import show_anndata
       expression_source=None,
       vector_field_default=None,
       modality=None,
-      web_source_url="https://www.cellucid.com",
+      web_source_url="https://app.cellucid.com",
       cache_bytes=None,
   )
   ```
@@ -500,7 +500,7 @@ The server answers no `POST` (405).
 | `web_cache_dir` | `AnnDataViewer`: the folder the web app is kept in | The default cannot be written to (each start then downloads the app again), or a copy of the app is elsewhere |
 | `client_server_url` | `AnnDataViewer`: exact browser-facing HTTP(S) server base | A reverse proxy or tunnel in front of the server |
 | `allowed_hosts` | `AnnDataViewer`, `serve_anndata`: extra exact host names the data server answers to (`Host`) and accepts viewer pages from (`Origin`); one bare host name per entry, no port, scheme or wildcard | Required behind a reverse proxy, which forwards the browser's `Host` verbatim |
-| `cache_bytes` | Every entry point: bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out; None keeps a 64th of the memory this process may use, 0 nothing (cellucid-r's `cache_bytes` alike) | A large object on a machine whose memory other work needs, or a large machine with room to spare |
+| `cache_bytes` | Every entry point: bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out; None keeps a 64th of the memory this process may use, 0 nothing (`cellucid-r`'s `cache_bytes` alike) | A large object on a machine whose memory other work needs, or a large machine with room to spare |
 
 ---
 

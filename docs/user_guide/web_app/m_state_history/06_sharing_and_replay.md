@@ -107,8 +107,9 @@ Changes made while recording is paused become one step first
 
 A field or a gene still loading when you press **Save file** is waited for, so
 what is saved is what you last chose: the line above the buttons says *Waiting
-for 1 change still loading, then it saves.* One save runs at a time. Closing the
-dialog, or **Cancel**, stops one that is not written yet.
+for 1 change still loading, then it saves.* A session still being put back is
+waited for too, and the file then holds its histories. One save runs at a time.
+Closing the dialog, or **Cancel**, stops one that is not written yet.
 
 (save-in-this-browser)=
 ### Save in this browser

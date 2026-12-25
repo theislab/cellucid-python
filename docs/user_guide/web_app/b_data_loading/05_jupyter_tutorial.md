@@ -44,7 +44,7 @@ links the checked notebook and its exact launch command.
 
 ```{important}
 **Network requirement:** the viewer is the Cellucid web app, which **your
-browser** loads from `https://www.cellucid.com` into the cell's output (or
+browser** loads from `https://app.cellucid.com` into the cell's output (or
 from a copy you host, named with `web_source_url=`). The kernel needs no
 network access and opens no port: the app reads your data from the kernel
 through the notebook's own connection, so nothing is uploaded anywhere. The
@@ -108,7 +108,7 @@ proxy or `google.colab` call is involved.
 ### What success looks like
 
 ```{figure} ../../../_static/screenshots/jupyter/show-anndata-driven-from-python.png
-:alt: The Cellucid viewer driven from Python, after viewer.color_by(...) and viewer.highlight_cells(...) on the Ductal cells: the Pancreas sample colored by clusters with the Ductal cells highlighted.
+:alt: The viewer a Python cellucid.AnnDataViewer serves, opened at its viewer URL, after Python called viewer.color_by(...) and viewer.highlight_cells(...) on the Ductal cells: the Pancreas sample colored by clusters with the Ductal cells highlighted.
 :width: 1440px
 
 A Python `cellucid.AnnDataViewer` in a browser tab, after Python called
@@ -136,7 +136,7 @@ When you call `show_anndata(...)`, Cellucid:
    file).
 2) **Shows a widget** (`cellucid.Widget`, an [anywidget](https://anywidget.dev))
    in the cell's output. The widget frames the app at
-   `https://www.cellucid.com/?viewer=embedded` and hands it, in a message, the
+   `https://app.cellucid.com/?viewer=embedded` and hands it, in a message, the
    viewer's id and token and a private channel.
 3) **Answers the viewer's reads.** The viewer's own HDF5/Zarr reader reads the
    dataset in place with range requests, only what a view needs; the widget
@@ -202,7 +202,7 @@ kernel, chunk by chunk as the viewer asks.
 followed by these exact keyword-only parameters:
 
 - `web_source_url`: where the browser loads the Cellucid app from
-  (`https://www.cellucid.com` by default; the address of a copy you host,
+  (`https://app.cellucid.com` by default; the address of a copy you host,
   without a trailing slash)
 - `latent_key`: the `obsm` latent space (scVI, PCA) the outlier filter
   measures in; `None` takes the store's own default, else no latent space (the
@@ -714,7 +714,7 @@ recipe is in
 
 ## Common Edge Cases
 
-- **The browser cannot reach `https://www.cellucid.com`** (offline laptop,
+- **The browser cannot reach `https://app.cellucid.com`** (offline laptop,
   blocked address): the output says the app did not load. Host a copy of the
   app and pass `web_source_url=`.
 - **The notebook does not show widgets**: install `anywidget` where the
@@ -748,7 +748,7 @@ recipe is in
 
 ### Symptom: “The output says the app did not load”
 
-**Likely cause:** the browser cannot load `https://www.cellucid.com`.
+**Likely cause:** the browser cannot load `https://app.cellucid.com`.
 
 **Fix:** allow it, or host a copy of the app and pass `web_source_url=`.
 

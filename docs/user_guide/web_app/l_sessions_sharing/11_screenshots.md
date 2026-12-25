@@ -93,7 +93,7 @@ The same four values after the session was loaded into a freshly started app. Se
 ## Catalog starting view (official sample)
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/official-01-sample-state-applied.png
-:alt: The whole application window shortly after the Pancreas built-in sample was chosen, showing the embedding colored by cell type in a 3-D orbit view on the Studio (light) background, with the sidebar beside it.
+:alt: The whole application window shortly after the Pancreas built-in sample was chosen, showing the 2D embedding colored by cell type on the Studio (light) background, with the sidebar beside it.
 :width: 1440px
 
 Choosing a built-in sample puts back the starting view its catalog names,

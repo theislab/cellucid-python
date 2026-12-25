@@ -707,7 +707,7 @@ def test_the_pages_say_how_large_the_downloaded_web_app_is() -> None:
         path.relative_to(DOCS_ROOT).as_posix(): int(size)
         for path in sorted((DOCS_ROOT / "user_guide").rglob("*.md"))
         for size in re.findall(
-            r"(?:\bapp|\bit|www\.cellucid\.com`)\s+\(about\s+(\d+)\s+MB\b", path.read_text(encoding="utf-8")
+            r"(?:\bapp|\bit|app\.cellucid\.com`)\s+\(about\s+(\d+)\s+MB\b", path.read_text(encoding="utf-8")
         )
     }
     assert len(stated) >= 5, stated

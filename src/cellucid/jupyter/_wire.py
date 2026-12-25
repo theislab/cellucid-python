@@ -283,7 +283,7 @@ def _protocol_capability_document() -> dict[str, Any]:
 
     This is the body of ``GET /_cellucid/protocol``, and it exists because the
     two halves of the protocol ship in different releases: the Python package
-    loads the viewer from ``https://www.cellucid.com`` without pinning a build.
+    loads the viewer from ``https://app.cellucid.com`` without pinning a build.
     So the viewer asks first. Another ``schema`` than its own ends it there,
     with the side to update named. Under one number the viewer may still know
     an event this installation does not declare, which would close its channel

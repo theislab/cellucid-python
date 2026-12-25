@@ -88,12 +88,12 @@ stands below them, and its rows have no copy button: a computation has no
 floating window.)
 ```
 
-```{figure} ../../../_static/screenshots/analysis/compute-rows-trajectory.svg
-:alt: Placeholder for a screenshot of the Compute group of the Analysis panel, collapsed: Prepare, Neighbors and embeddings, Clustering, Trajectory and Computed, each with its (i).
-:width: 532px
+```{figure} ../../../_static/screenshots/analysis/compute-rows-trajectory.png
+:alt: The Compute group of the Analysis panel on the Pancreas sample, each row collapsed with its (i): Prepare, Integration, Neighbors and embeddings, Tissue, Clustering, Trajectory, Scores, Quality, Conditions, Perturbation, Cell types, Ligand-receptor and Computed.
+:width: 488px
 
-The **Compute** rows: Prepare, Neighbors and embeddings, Clustering,
-Trajectory, and the Computed list.
+The **Compute** rows, from Prepare to Ligand-receptor, and under them
+**Computed**, the list of what you computed.
 ```
 
 A Trajectory method that starts from a root (DPT, Palantir) has a **Root**
@@ -712,11 +712,11 @@ session and forgotten when another dataset opens.
 ### On a phone
 
 On a screen 720 px wide or less, analysis windows are bottom sheets: full
-width, at 40%, 75% or all of the screen. While the panel is closed, a sheet
-stands on the panel's bar at the foot of the screen, no taller than the screen
-above it, so the bar always opens the panel; every other window is kept above
-the bar too. While the panel is open, no window is put over its close button
-at the top (on any screen, no floating window covers the panel's toggle).
+width, at 40%, 75% or all of the screen but a strip at its top. The strip is
+for the open panel's close button and for the line that holds the messages.
+While the panel is closed, a sheet stands on the panel's bar at the foot of the
+screen, so the bar always opens the panel; every other window is kept above the
+bar too. On any screen, no window covers the button that closes the panel.
 Drag the grip above the header to
 change the height (it settles on the nearest of the three), tap the grip to
 step through them, or use the arrow keys on it. A tap on the header collapses

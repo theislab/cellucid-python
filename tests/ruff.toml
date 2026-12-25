@@ -1,0 +1,21 @@
+# The checks of the tests: those of the package (../pyproject.toml), and no clock.
+extend = "../pyproject.toml"
+
+[lint]
+extend-select = ["TID251"]
+
+# A test shares its computer with others, so how long something took says
+# nothing about the package: it fails a slow machine, not a slow program. A
+# test counts the work (the requests, the calls, the bytes), and waits for what
+# comes with `until` of _mcp_client.py, which alone reads a clock.
+[lint.flake8-tidy-imports.banned-api]
+"time.monotonic".msg = "wait with _mcp_client.until, and count work, never time"
+"time.monotonic_ns".msg = "wait with _mcp_client.until, and count work, never time"
+"time.perf_counter".msg = "wait with _mcp_client.until, and count work, never time"
+"time.perf_counter_ns".msg = "wait with _mcp_client.until, and count work, never time"
+"time.process_time".msg = "wait with _mcp_client.until, and count work, never time"
+"time.time".msg = "wait with _mcp_client.until, and count work, never time"
+"time.time_ns".msg = "wait with _mcp_client.until, and count work, never time"
+
+[lint.per-file-ignores]
+"_mcp_client.py" = ["TID251"]

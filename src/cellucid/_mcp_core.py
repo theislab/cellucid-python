@@ -29,7 +29,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from ._agent_files import AgentFiles
+from ._agent_files import AgentFiles, AgentFilesError
 from ._agent_find import BEST, MORE, find_tools, named_tools
 from ._agent_link import (
     AgentsFolderError,
@@ -55,7 +55,7 @@ ALWAYS_LOAD = "anthropic/alwaysLoad"
 #: What a call is answered with when no viewer can take it.
 NO_VIEWER = (
     "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer "
-    "(cellucid mcp --open FILE, or cellucid serve FILE; cellucid.show_anndata(...) in Python; "
+    '("cellucid mcp --open FILE", or "cellucid serve FILE"; cellucid.show_anndata(...) in Python; '
     "cellucid::cellucid_view(...) in R), "
     "then try again (a viewer opened before this server first started on this computer must be opened again); "
     "cellucid_status says which viewers are found."
@@ -91,7 +91,10 @@ ALLOW_FIRST = "{agent} wants to open {paths} and put its results into {results}.
 
 #: Said of the files a call wrote, and of one that did not arrive.
 WRITTEN = "[Cellucid: written to {paths}.]"
-NOT_WRITTEN = "[Cellucid: {name} was not written: the browser could not write all of it, most likely because the disk is full.]"
+NOT_WRITTEN = "[Cellucid: {name} was not written: {why}]"
+
+#: Why, of one the browser did not write whole: ``{folder}`` is the folder of temporary files.
+NOT_ARRIVED = "the browser could not write all of it into the folder of temporary files, {folder}, most likely because its disk is full. Free some space there."
 
 #: Where the files of a window go.
 WINDOW_FILES = "The viewer is in a window of the person's browser, which puts the files it writes into its own downloads folder."
@@ -158,7 +161,7 @@ def _package_file(name: str) -> bytes:
     try:
         return Path(__file__).with_name(name).read_bytes()
     except OSError as error:
-        raise McpToolsDocumentError("agent-tools-missing", f"This cellucid installation lacks its agent tools: {error}") from error
+        raise McpToolsDocumentError("agent-tools-missing", f"This Cellucid installation lacks its agent tools: {error}") from error
 
 
 @cache
@@ -167,7 +170,7 @@ def mcp_tools_document() -> dict[str, Any]:
     instructions, the status tool, the app names."""
     document = json.loads(_package_file("mcp_tools.json"))
     if type(document) is not dict or document.get("schema") != MCP_TOOLS_SCHEMA:
-        raise McpToolsDocumentError("agent-tools-schema", "mcp_tools.json is not of the schema this cellucid reads")
+        raise McpToolsDocumentError("agent-tools-schema", "mcp_tools.json is not of the schema this Cellucid reads")
     return document
 
 
@@ -181,7 +184,7 @@ def _catalog_actions() -> list[dict[str, Any]]:
     if mcp_tools_document()["catalogDigest"] != hashlib.sha256(catalog).hexdigest():
         raise McpToolsDocumentError(
             "agent-tools-catalog",
-            "mcp_tools.json was made from another action catalog than this cellucid's: reinstall cellucid"
+            "mcp_tools.json was made from another action catalog than this Cellucid's: reinstall the package"
         )
     actions: list[dict[str, Any]] = json.loads(catalog)["actions"]
     return actions
@@ -553,7 +556,9 @@ class LocalAgentSession:
         page takes calls: ``listener`` hears what for (``"waiting"``), and
         ``given_up`` ends the wait when the app no longer wants the answer."""
         if self._own is not None and tool in file_tools() and self._own.unseen:
-            self._own.save_into(self.files.make_results())
+            # A folder nobody may write in is said before the page does the work.
+            self.files.make_results()
+            self._own.take_files()
         if self._own is not None:
             self._own.ready(lambda words: listener("waiting", {"message": words}), given_up or threading.Event())
         link = self.link(tool)
@@ -723,7 +728,8 @@ class LocalAgentSession:
         return {**result, "content": [*result["content"], *told], "isError": bool(result.get("isError")) or failed}
 
     def _note_files(self, notes: list[str]) -> bool:
-        """Say in ``notes`` where the files an unseen page wrote are, each once; whether one did not arrive whole."""
+        """Put the files an unseen page wrote into the results folder and say
+        in ``notes`` where they are, each once; whether one could not be."""
         assert self._own is not None
         failed = False
         with self._place_lock:
@@ -731,11 +737,16 @@ class LocalAgentSession:
             placed = []
             for arrival in arrivals:
                 self._placed.add(arrival.file)
-                if arrival.whole:
+                try:
+                    if not arrival.whole:
+                        # A server starts without the module.
+                        from tempfile import gettempdir
+
+                        raise OSError(NOT_ARRIVED.format(folder=gettempdir()))
                     placed.append(self.files.place(arrival.file, arrival.name))
-                else:
+                except (OSError, AgentFilesError) as error:
                     failed = True
-                    notes.append(NOT_WRITTEN.format(name=quote_name(arrival.name)))
+                    notes.append(NOT_WRITTEN.format(name=quote_name(arrival.name), why=error))
             if placed:
                 notes.append(WRITTEN.format(paths=", ".join(quote_name(str(path)) for path in placed)))
             if not self._noticed:

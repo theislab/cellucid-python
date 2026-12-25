@@ -6,7 +6,7 @@
 write it as a Cellucid-ready AnnData (or MuData) to share.
 
 ```{note}
-`cellucid` reads Seurat objects natively: pass the object as `data`.
+The R package `cellucid` reads Seurat objects natively: pass the object as `data`.
 `SeuratObject` must be installed (it is when Seurat is); `cellucid` itself does
 not depend on it.
 ```

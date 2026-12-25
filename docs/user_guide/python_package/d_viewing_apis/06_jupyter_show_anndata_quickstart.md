@@ -32,7 +32,7 @@ If you are not in a notebook environment, start with {doc}`04_cli_cellucid_serve
 ```{important}
 `show_anndata(...)` shows a notebook widget (an anywidget) in the cell's
 output. The widget frames the Cellucid app, which **your browser** loads from
-`https://www.cellucid.com` (or the copy you name with `web_source_url=`), and
+`https://app.cellucid.com` (or the copy you name with `web_source_url=`), and
 connects it to the kernel through the notebook's own connection: the viewer
 reads your dataset from the kernel through the widget, so no port is opened
 and nothing is uploaded anywhere.
@@ -117,7 +117,7 @@ When you call `show_anndata(...)`, Cellucid:
    or MuData is served in priority order, made from it as the viewer reads it,
    its expression matrices laid out gene-major in the background), and
 2) shows a {class}`~cellucid.jupyter.Widget` whose output frames the app at
-   `https://www.cellucid.com/?viewer=embedded`. The page asks the widget for
+   `https://app.cellucid.com/?viewer=embedded`. The page asks the widget for
    its credentials and a private channel (a `MessagePort`), then reads the
    dataset's bytes and opens the viewer channel through it; the widget relays
    both to the kernel over the notebook's own connection.

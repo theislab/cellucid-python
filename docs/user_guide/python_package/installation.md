@@ -5,12 +5,12 @@
 **Goal:** install `cellucid`, verify the CLI, and avoid the most common environment pitfalls
 
 :::{note}
-**Active package version: 0.9.9.** Version 0.9.9 is the PyPI submission <!-- CELLUCID_VERSION -->
+**Active package version: 0.9.10.** Version 0.9.10 is the PyPI submission <!-- CELLUCID_VERSION -->
 release. If the [PyPI package page](https://pypi.org/project/cellucid/) lists
-0.9.9, the normal install and pin commands below retrieve it. Until then, they <!-- CELLUCID_VERSION -->
+0.9.10, the normal install and pin commands below retrieve it. Until then, they <!-- CELLUCID_VERSION -->
 resolve only to versions available from PyPI; install the active source
 straight from the official GitHub repository (see **From the official source
-repository** below) when validating 0.9.9 before publication. <!-- CELLUCID_VERSION -->
+repository** below) when validating 0.9.10 before publication. <!-- CELLUCID_VERSION -->
 :::
 
 ## Requirements
@@ -20,7 +20,7 @@ repository** below) when validating 0.9.9 before publication. <!-- CELLUCID_VERS
 - **Browser:** a current Chrome, Edge, Firefox, or Safari release
 - **Network (at viewer startup):** the first `cellucid serve`,
   `serve_anndata(...)` or `AnnDataViewer(...)` on a computer downloads the web
-  app from `https://www.cellucid.com` (about 7 MB) and keeps it. Later starts
+  app from `https://app.cellucid.com` (about 7 MB) and keeps it. Later starts
   ask whether it is still the newest, fetch what changed, and work with no
   network. A notebook viewer (`show_anndata(...)`) downloads nothing: the
   browser loads the app itself.
@@ -119,7 +119,7 @@ pip install -U cellucid
 Pin a specific version (recommended for paper pipelines):
 
 ```bash
-pip install "cellucid==0.9.9"  # CELLUCID_VERSION
+pip install "cellucid==0.9.10"  # CELLUCID_VERSION
 ```
 
 ### Core scientific runtime
@@ -171,7 +171,7 @@ pip install "cellucid[parquet]"
 
 A notebook viewer needs no port, proxy or route: it reaches the kernel
 through the notebook's own connection, local or remote, HTTP or HTTPS. The
-browser loads the app from `https://www.cellucid.com`
+browser loads the app from `https://app.cellucid.com`
 ({doc}`e_jupyter_hooks/03_supported_environments_matrix`).
 
 ### Have the web app on the computer before a workshop or a job
@@ -281,7 +281,7 @@ python -m pip show cellucid
 ### Symptom: a start says that the web app could not be downloaded
 
 **Likely causes**
-- `https://www.cellucid.com` (or the `web_source_url` you gave) is unreachable
+- `https://app.cellucid.com` (or the `web_source_url` you gave) is unreachable
   or blocked, and no copy of the app is kept yet.
 - What answers is not the app (a proxy's own page): the error names the file.
 - The error says that the web app of this version **is not published yet**: a new
@@ -308,7 +308,7 @@ python -m pip show cellucid
 **Likely causes**
 - The notebook server's environment has no `anywidget`, so it cannot show the
   widget: the output shows text instead.
-- The browser cannot load the app from `https://www.cellucid.com`: the output
+- The browser cannot load the app from `https://app.cellucid.com`: the output
   says the page has not answered.
 
 **Fix**

@@ -146,7 +146,7 @@ def test_a_missing_path_is_reported_without_a_traceback(
     # An address is no path: the report holds the link the web app opens it by.
     assert main(["serve", "https://data.example.org/pbmc.h5ad", "--quiet"]) == 1
     message = _assert_operator_report(capsys.readouterr().err)
-    assert "https://www.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad" in message
+    assert "https://app.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad" in message
 
 
 def test_an_unrecognized_input_is_reported_without_a_traceback(

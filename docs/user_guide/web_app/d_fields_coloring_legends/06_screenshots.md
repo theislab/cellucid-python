@@ -72,7 +72,7 @@ on. Scenario `orientation-window-map`.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-color-by-gene-ins1.png
-:alt: The whole window colored by expression of the gene Ins1 on a Viridis scale from 0 to 1260, almost every cell dark and a small patch at the foot of the lower-right arm bright, with the continuous legend in the sidebar.
+:alt: The whole window colored by expression of the gene Ins1 on a log color scale (Viridis) from 1 to 1,260: the beta-cell arm at the upper right bright, the other cells that have the gene dark, the cells with none gray, and the continuous legend in the sidebar.
 :width: 1440px
 
 Coloring by a gene. The same continuous legend as a numeric field, and
@@ -91,7 +91,7 @@ Centroids and labels on. Scenario `fields-window-centroids`.
 ## The wide overview capture shared with other sections
 
 ```{figure} ../../../_static/screenshots/web_app/app-overview-cell-type.png
-:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 3D embedding fills the canvas in the matching colors.
+:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 2D embedding fills the canvas in the matching colors.
 :width: 1440px
 
 The overview used across several sections of this documentation: the

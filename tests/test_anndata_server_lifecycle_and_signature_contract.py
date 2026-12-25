@@ -413,8 +413,10 @@ def test_stopping_closes_every_kept_alive_connection() -> None:
         second.stop()
 
 
-def test_a_notebook_viewer_takes_the_next_free_port_when_its_own_is_taken() -> None:
-    """As cellucid-r's cellucid_view(): 8765 (Google sign-in's port), else the next free one."""
+def test_a_notebook_viewer_takes_the_next_free_port_when_its_own_is_taken(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As cellucid-r's cellucid_view(): 8765 (Google sign-in's port), else the next free one that browsers open."""
+    from cellucid import anndata_server
+
     holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     holder.bind(("127.0.0.1", 0))
     holder.listen(1)
@@ -425,9 +427,10 @@ def test_a_notebook_viewer_takes_the_next_free_port_when_its_own_is_taken() -> N
             refused.start_background()
         walking = _server(port=taken)
         walking.next_free_port = True
+        monkeypatch.setattr(anndata_server, "browsers_refuse", {taken + 1, taken + 2}.__contains__)
         walking.start_background()
         try:
-            assert walking.port > taken
+            assert walking.port > taken + 2
         finally:
             walking.stop()
     finally:

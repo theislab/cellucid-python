@@ -331,7 +331,7 @@ Likely causes (most common first):
    finite)
 2) the notebook cannot show widgets (JupyterLab or Notebook 7 without
    `anywidget` where the notebook server runs)
-3) the browser cannot load the app from www.cellucid.com
+3) the browser cannot load the app from app.cellucid.com
 
 How to confirm (in a new cell):
 ```python
@@ -341,7 +341,7 @@ viewer.debug_connection()
 Fix:
 - install `anywidget` in the notebook server's environment and reload the page
   ({doc}`../e_jupyter_hooks/03_supported_environments_matrix`)
-- on a network that blocks www.cellucid.com, host a copy of the app and pass
+- on a network that blocks app.cellucid.com, host a copy of the app and pass
   `web_source_url=`
 
 ### Symptom: “Color-by works, but categories look wrong”

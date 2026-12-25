@@ -1,7 +1,7 @@
 """
 Cellucid CLI - Unified Command Line Interface
 
-This module provides a single entry point for all cellucid command-line operations:
+This module provides a single entry point for every ``cellucid`` command:
 - serve: Serve a dataset file or folder the viewer reads (AnnData and MuData
   files and Zarr stores, Loom, 10x Cell Ranger ``.h5`` files and ``outs/``
   folders, Xenium output folders, SpatialData Zarr stores, MatrixMarket folders, R objects;
@@ -614,7 +614,7 @@ def _run_serve(args: argparse.Namespace) -> None:
     if not args.quiet:
         from . import __version__
 
-        console_print(f"cellucid v{__version__}")
+        console_print(f"Cellucid v{__version__}")
 
     # Detect format
     data_path = Path(args.data_path)
@@ -737,7 +737,7 @@ def _import_error_message(error: ImportError) -> str:
     if not name:
         return (
             f"Cellucid could not import a module it needs for this input: {error}. "
-            "Install it into the same environment as cellucid and run the command "
+            "Install it into the same environment as Cellucid and run the command "
             "again."
         )
 
@@ -874,7 +874,7 @@ Use 'cellucid serve --help' and 'cellucid mcp --help' for more options.
         "--version",
         "-V",
         action="version",
-        version=f"cellucid {__version__}",
+        version=f"Cellucid {__version__}",
     )
 
     # Create subparsers for commands
@@ -898,7 +898,7 @@ Use 'cellucid serve --help' and 'cellucid mcp --help' for more options.
 
 def main(args: list[str] | None = None) -> int:
     """
-    Main entry point for the cellucid CLI.
+    Main entry point of the ``cellucid`` command.
 
     Parameters
     ----------

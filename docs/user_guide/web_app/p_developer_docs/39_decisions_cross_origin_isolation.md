@@ -377,13 +377,13 @@ repositories.
   by Google's window.** The browser gives the embedded page no window
   (measured in Chromium and WebKit for a page of another site), and the step
   ends on "No sign-in window opened for Cellucid inside this page (…). Allow
-  pop-ups, or open Cellucid in its own tab, such as www.cellucid.com."
+  pop-ups, or open Cellucid in its own tab, such as app.cellucid.com."
 - **An embedded page whose top page is isolated and of its own origin is not
   reached either** (reasoned, not measured, and no known page frames the app
   from its own site): it shares its storage with the window, but listens for
   its window's messages, and the window has no opener. The step ends on
   "Google's sign-in window did not reach Cellucid inside this page (…). Open
-  Cellucid in its own tab, such as www.cellucid.com."
+  Cellucid in its own tab, such as app.cellucid.com."
 - **No real Google account has signed in through the window yet.** The specs
   play Google's sign-in, picker and Drive. Signing in once with a real
   account, on the hosted site and in a notebook widget, comes before the

@@ -648,9 +648,9 @@ counts to (**Normalized to** in Analysis › Compute › Prepare is this control
 changing it there changes it here, and a computed result that normalized to
 another total says it is out of date.
 
-```{figure} ../../../_static/screenshots/data_loading/data-mapping-expression-values-median.svg
-:alt: Placeholder for a screenshot of Session, Data mapping, Expression values on the 10k PBMC sample: Normalize to library size on, Normalized to set To the median with the line Median 6,521 of 11,769 cells, Log transform on, and the Totals line.
-:width: 480px
+```{figure} ../../../_static/screenshots/data_loading/data-mapping-expression-values-median.png
+:alt: Session, Data mapping, Expression values on the 10k PBMC sample: Normalize to library size on, Normalized to set To the median with the median it was taken as and the cells it was taken over under it, Log transform on, and the line saying where each cell's total comes from.
+:width: 488px
 
 Expression values normalized to the median of the cells' totals, the number
 it was taken as under the control.

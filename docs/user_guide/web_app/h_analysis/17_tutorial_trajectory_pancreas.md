@@ -66,9 +66,9 @@ the cell a scanpy tutorial picks by hand. The line now says
 `First diffusion map · ~…`: the sample stores no diffusion map, so one is
 computed first, from the sample's neighbor graph. Press **Run**.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.svg
-:alt: Placeholder for a screenshot of the Trajectory row open on DPT on the Pancreas sample: Root with Earliest cell, clusters and Ductal, and the status line First diffusion map above Run.
-:width: 280px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.png
+:alt: The Trajectory row open on DPT on the Pancreas sample at the narrowest sidebar: Root with the word Earliest cell, its field clusters and its category Ductal, Pick on the plot and By name under them, and the status line First diffusion map above Run.
+:width: 488px
 
 DPT with its root set to the Ductal cells of `clusters`.
 ```
@@ -87,9 +87,9 @@ pseudotime: Ductal, Ngn3 low EP, Ngn3 high EP, Pre-endocrine, then the four
 endocrine types, each above Pre-endocrine. That is the known order of
 endocrinogenesis, found from the root alone.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-dpt.svg
-:alt: Placeholder for a screenshot of the Pancreas 2D UMAP colored by dpt_pseudotime, the root cell ringed, and the DPT result's Pseudotime by group plot in the sidebar.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-dpt.png
+:alt: The Pancreas 2D UMAP colored by dpt_pseudotime, the root cell ringed, and the DPT result opened in Computed with its plot Pseudotime by group.
+:width: 1440px
 
 The Pancreas UMAP colored by diffusion pseudotime, its root ringed.
 ```
@@ -157,11 +157,11 @@ In **Computed**, open the result. **Fates by group** gives each cluster's mean
 probability of each fate: each endocrine type is led by its own fate. The
 pseudotime orders the clusters as DPT did.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-palantir.svg
-:alt: Placeholder for three screenshots of the Pancreas 2D UMAP: colored by palantir_pseudotime, by palantir_entropy, and by palantir_fate_probabilities[Beta].
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-palantir.png
+:alt: Three views of the Pancreas 2D UMAP in a grid: colored by palantir_fate_probabilities[Beta], by palantir_pseudotime, and by palantir_entropy.
+:width: 1440px
 
-Palantir's pseudotime, its entropy, and the Beta fate.
+Palantir's Beta fate, its pseudotime and its entropy.
 ```
 
 The same in Palantir, from the same root:
@@ -201,9 +201,9 @@ many groups and edges it draws: **8 groups · 10 of 14 edges**, the pairs of
 clusters joined at 0.10 or more among the 14 PAGA joins at all. Choose
 **Tree** in **Edges** for the spanning tree alone.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-paga.svg
-:alt: Placeholder for a screenshot of the Pancreas 2D UMAP colored by clusters with the PAGA graph at threshold 0.1 over it, and the PAGA graph block of the Visualization panel.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-paga.png
+:alt: The Pancreas 2D UMAP colored by clusters with the PAGA graph at threshold 0.1 over it, and the PAGA graph block of the Visualization panel with its line 8 groups · 10 of 14 edges.
+:width: 1440px
 
 PAGA's graph of the clusters at threshold 0.1, over the cells.
 ```
@@ -255,9 +255,9 @@ root is scanpy's, to float32 rounding, and so has its share; Cellucid's
 Palantir is held to at least **0.66**, and its DPT to at least **0.61**, in
 every browser.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-velocity.svg
-:alt: Placeholder for a screenshot of the Pancreas 2D UMAP colored by dpt_pseudotime with the velocity overlay on, the flow running from the ductal cells to the endocrine types.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-velocity.png
+:alt: The Pancreas 2D UMAP colored by dpt_pseudotime with the velocity overlay on, the flow running from the ductal cells to the endocrine types.
+:width: 1440px
 
 The velocity overlay over the pseudotime: the flow runs up the order.
 ```

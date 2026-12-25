@@ -6,8 +6,8 @@
 Cellucid viewer from R, then write it as a Cellucid-ready AnnData (or MuData).
 
 ```{note}
-`cellucid` reads SingleCellExperiment and SummarizedExperiment objects
-natively: pass the object as `data`. `SingleCellExperiment` (with
+The R package `cellucid` reads SingleCellExperiment and SummarizedExperiment
+objects natively: pass the object as `data`. `SingleCellExperiment` (with
 `SummarizedExperiment`) must be installed; `cellucid` itself does not depend on
 them.
 ```

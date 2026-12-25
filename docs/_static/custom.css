@@ -3,9 +3,9 @@
    The web app's design principles (cellucid/assets/css/README.md, "Site
    Design Principles") hold here too, through the theme's own CSS variables
    rather than a fork: the app's type (Inter, self-hosted), its ink and cyan
-   link colors in light and dark, square surfaces with quiet edges, and the
-   wordmark inverted in the dark theme as the app inverts it. The values are
-   the app's tokens (cellucid/assets/css/tokens/_colors.css, themes/). */
+   link colors in light and dark, and square surfaces with quiet edges. The
+   values are the app's tokens (cellucid/assets/css/tokens/_colors.css,
+   themes/). */
 
 @font-face {
     font-family: "Inter";
@@ -62,10 +62,10 @@ html[data-theme="dark"] {
     --pst-color-shadow: rgba(0, 0, 0, 0.4);
 }
 
-/* The wordmark is gray-scale ink drawn for a light surface; the dark theme
-   inverts it, as the app does. */
-html[data-theme="dark"] .navbar-brand img {
-    filter: invert(1) hue-rotate(180deg);
+/* The logo at the height of the search field, not at the bar's: beside a
+   phone's two buttons it has room. */
+.navbar-brand .logo__image {
+    height: 2.25rem;
 }
 
 /* Square surfaces, as in the app. */

@@ -14,7 +14,7 @@ Cellucid always needs two things:
 `cellucid-python` brings them together in one of two ways:
 
 - **In a notebook** (`show_anndata`): a widget in the cell's output frames the
-  app, which the browser loads from `https://www.cellucid.com`, and the app
+  app, which the browser loads from `https://app.cellucid.com`, and the app
   reads the data from the kernel through the notebook's own connection. No
   port, no server, no URL to open.
 - **In a browser tab** (`cellucid serve`, `serve_anndata`, `AnnDataViewer`):
@@ -86,7 +86,7 @@ a file) or through a Cellucid server, which these APIs start.
 - **Remote notebook (JupyterHub, VS Code Remote, Colab)?** `show_anndata()`
   needs no port or proxy: {doc}`10_notebook_widget_mode_advanced`.
 - **Viewer source blocked?** A notebook widget needs the browser to reach
-  `https://www.cellucid.com` (or `web_source_url`); a browser-tab server serves
+  `https://app.cellucid.com` (or `web_source_url`); a browser-tab server serves
   the copy it keeps on the computer since its first start. See {doc}`09_server_mode_advanced` and
   {doc}`15_troubleshooting_viewing`.
 

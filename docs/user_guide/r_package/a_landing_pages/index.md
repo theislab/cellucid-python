@@ -17,7 +17,7 @@ This documentation is intentionally written for mixed audiences:
 ::::{grid} 1 1 2 2
 :gutter: 3
 
-:::{grid-item-card} {octicon}`info;1.5em;sd-mr-1` What is cellucid-r?
+:::{grid-item-card} {octicon}`info;1.5em;sd-mr-1` What is Cellucid for R?
 :link: 01_what_is_cellucid_r
 :link-type: doc
 

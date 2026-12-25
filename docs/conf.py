@@ -22,7 +22,7 @@ try:
 
     release = version = __version__
 except Exception:
-    release = version = "0.9.9"  # CELLUCID_VERSION
+    release = version = "0.9.10"  # CELLUCID_VERSION
 
 # -- General configuration ---------------------------------------------------
 extensions = [
@@ -105,13 +105,15 @@ intersphinx_timeout = 30
 # -- HTML output configuration -----------------------------------------------
 html_theme = "pydata_sphinx_theme"
 html_title = "Cellucid"
-html_logo = "_static/cellucid-logo.svg"
-# The app's favicon (cellucid/assets/img/favicon.svg): the mark, not the wordmark.
+# The app's own, as are the two logos below (copies the web app's
+# scripts/sync-shared-files.mjs writes).
 html_favicon = "_static/favicon.svg"
 
 html_theme_options = {
     # The wordmark already says "Cellucid"; no text beside it.
     "logo": {
+        "image_light": "_static/cellucid-logo.svg",
+        "image_dark": "_static/cellucid-logo-dark.svg",
         "alt_text": "Cellucid",
     },
     "header_links_before_dropdown": 5,
@@ -125,7 +127,7 @@ html_theme_options = {
             # <link rel="canonical"> declares. The bare apex is reserved for
             # frozen identifiers (schema $id, figure provenance) and is not
             # used for links. See docs/contributing/web_app.md.
-            "url": "https://www.cellucid.com",
+            "url": "https://app.cellucid.com",
             "icon": "fa-solid fa-globe",
         },
     ],
@@ -182,10 +184,10 @@ sitemap_excludes = ["search.html", "genindex.html", "py-modindex.html"]
 # canonical address on html_baseurl.
 ogp_site_url = html_baseurl
 ogp_site_name = "Cellucid"
-ogp_image = "https://www.cellucid.com/assets/img/og-preview.jpg"
+ogp_image = "https://app.cellucid.com/assets/img/og-preview.jpg"
 ogp_image_alt = (
-    "A 3D view of a single-cell atlas in Cellucid: thousands of cells drawn as "
-    "spheres, colored by cell type, receding into depth."
+    "The name Cellucid and the words “Explore and analyze single-cell data in your "
+    "browser” above the edge of one very large cell, with a coral light rising behind it."
 )
 ogp_social_cards = {"enable": False}
 ogp_custom_meta_tags = [
@@ -231,9 +233,9 @@ llms_txt_summary = (
     "samples, and make figures. It reads AnnData, MuData, Loom, 10x Cell Ranger, "
     "MatrixMarket and Seurat or SingleCellExperiment files in the browser, "
     "without uploading them. "
-    "The cellucid Python package (Scanpy/AnnData, Jupyter) and R package "
+    "The Cellucid Python package (Scanpy/AnnData, Jupyter) and R package "
     "(Seurat, SingleCellExperiment) prepare data for it and show data in it. "
-    "The app runs at https://www.cellucid.com/."
+    "The app runs at https://app.cellucid.com/."
 )
 llms_txt_exclude = ["search", "genindex", "py-modindex"]
 

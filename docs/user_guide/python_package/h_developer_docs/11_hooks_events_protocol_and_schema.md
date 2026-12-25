@@ -510,7 +510,7 @@ its validator therefore converts a silent problem into a broken viewer.
 
 The gate in step 3 is the hard part, because the notebook and the web build are
 upgraded independently — the Python package fetches the web UI from
-`https://www.cellucid.com`, so a notebook running an older `cellucid` can be
+`https://app.cellucid.com`, so a notebook running an older `cellucid` can be
 driving a newer web build the same day it deploys.
 
 So the viewer asks before it sends: every new event a build could emit needs
@@ -557,7 +557,9 @@ changed: each side checks every frame exactly, so one more key closes the
 channel at the first such frame, with words nobody can act on. So the two
 compare the number before they speak, and it moves with **every change of a
 frame that exists**: a key or a word added, removed or renamed, or one that
-means something else. A new command or event needs no new number.
+means something else. A new command or event needs no new number. An action
+that goes, or takes less than it did, moves it too: it is no frame, but the
+released packages offer it ({ref}`released-package-beside-page`).
 
 | Who compares | When | What happens when the numbers differ |
 |---|---|---|

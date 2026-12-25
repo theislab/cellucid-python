@@ -59,17 +59,18 @@ how many of the dataset's cells are currently drawn.
 
 ## Startup and build identity
 
-- **Start window**: the window an ordinary visit begins with, over an empty
-  viewer or over your last dataset, which opens behind it with your work. It
-  holds the datasets you opened last (**My datasets**), **Open a file…**, **Open
-  a folder…** and the samples. The logo at the top of the panel shows it again
-  at any time; {kbd}`Escape` or a click outside the card closes it and changes
-  nothing. A startup whose address already names its data (a Python or R viewer, a
-  `cellucid serve` server, or a `?data=` link) skips it. What else a start asks
-  or tells (**Continue where you left off?**, a sample view's notices, which
-  object of an R file to open) waits until it is closed.
-- **Start over**: in the start window, closes the dataset that is open, or stops
-  the one that is opening. Your work on it is kept.
+- **Empty viewer**: what stands where the cells will be while no dataset is
+  open: the datasets you opened last (**My datasets**), **Open a file…**, **Open
+  a folder…** and the samples. A visit begins with it, or with your last dataset
+  where the browser can open that by itself. A startup whose address already
+  names its data (a Python or R viewer, a `cellucid serve` server, or a `?data=`
+  link) opens that data.
+- **Start over**: beside **Open data** in the Session section, closes the dataset
+  that is open, or stops the one that is opening, and goes back to the empty
+  viewer. Your work on it is kept. It shows only while there is something to
+  close; a viewer in a notebook or in another page has none.
+- **Logo**: at the top of the sidebar, leads to
+  [www.cellucid.com](https://www.cellucid.com) in a new tab.
 - **Default background**: **Studio (light)** in a fresh browser profile. A user-selected
   background remains an explicit preference (see [Background](#background)).
 - **Version**: the release version printed first in the sidebar footer. The
@@ -158,14 +159,17 @@ you start the same work again. An error, and the notice of a session that left s
 too. No card leaves while
 the pointer is over the cards or the keyboard focus is in them.
 
+Five cards show at once, two on a phone. One more puts the oldest under the line `Show 1 earlier message`, with what
+it offered; one that stays until you close it is back as soon as a running job's card has left its place.
+
 While a dialog is open (Save, Open, a confirmation, an agent's), the cards stand beside it, never over it: to
 its right, left, below or above it. Where there is no room for all of them, those that wait for you (a failure, a
 choice) come first, and one line, `Show 3 earlier messages · 1 failed`, holds the others and says when one of them
 waits; in a small window the line stands alone under the dialog, and over an analysis's expanded view that fills
 the window it stands in the view's header: a message never changes the view's size. Press it to see them all over
 the dialog, and press it again, or `Esc`, to put them back. When the dialog closes, every card is back at the
-bottom right. On a phone the open panel and the open chat fill the screen as a dialog does, and the line stands beside
-them in the same way. An agent's question asked while a dialog is open stands beside it the same way, or as a button
+bottom right. On a phone the open panel, an analysis window and the open chat fill the screen as a dialog does, and the
+cards or their line stand beside them in the same way. An agent's question asked while a dialog is open stands beside it the same way, or as a button
 (`Claude asks…`) where there is no room for it.
 
 ---
@@ -191,6 +195,9 @@ what beta means in practice for that mode.
 
 ## Background
 
+- **`Theme`**: the **Visualization** dropdown that sets the colors of the
+  interface: `Light` (the default), `Dark`, or `System`, which is as your
+  computer is set and changes with it while the page is open.
 - **`Background`**: the **Visualization** dropdown that sets what is drawn
   behind the cells. Its twelve options sit in two groups, **Light** (`White`,
   `Grid (light)`, `Studio (light)`, `Atelier (light)`, `Abyss (light)`,
@@ -239,7 +246,7 @@ what beta means in practice for that mode.
     fades in) and costs nothing while the scene is still. The sky is prepared
     coarse first and sharpened in steps while the graphics processor keeps up,
     so it appears quickly on every machine and reaches full detail on a
-    capable one. With the system's *reduce motion* setting it appears without
+    capable one; a figure always has the full detail. With the system's *reduce motion* setting it appears without
     the fade.
 - The choice applies to every view of a grid compare, is remembered in the
   browser, and is saved in sessions. Figure export reproduces the grid box,
@@ -297,7 +304,7 @@ is open is remembered in this browser, never in a session or the address)
   With nothing open it says "No dataset open"
   ({doc}`../b_data_loading/01_loading_options_overview`).
 - **`Sample dataset`**: the dropdown listing the catalog Cellucid was
-  configured to read. On www.cellucid.com that is the twelve built-in samples
+  configured to read. On app.cellucid.com that is the twelve built-in samples
   ({doc}`../b_data_loading/12_sample_dataset_provenance`); on a copy you host
   yourself it is whatever catalog you pointed it at. While a linked catalog
   that holds several datasets is connected, it lists that catalog's datasets
@@ -331,8 +338,8 @@ is open is remembered in this browser, never in a session or the address)
   ({doc}`../b_data_loading/14_open_from_link`).
 - **`Stored`**: what this browser keeps for later visits, in one line beside
   **`Manage…`** ("1 dataset · 99 MB kept"; every kind on hover, listed and
-  removed in Manage…). While nothing is kept it says *Nothing stored yet* and
-  Manage… is off; *No results stored* when only My datasets, files to reopen or
+  removed in Manage…). It says *Reading…* until that is read; while nothing is
+  kept, *Nothing stored yet*, and Manage… is off; *No results stored* when only My datasets, files to reopen or
   decoder choices are ({ref}`stored-in-this-browser`).
 - **`Subsampling`**: how much of the dataset is read, its header saying it
   while collapsed ("100% cells · genes read for 6%"). It holds **`Cells to open`**
@@ -518,7 +525,7 @@ Scope note:
 - **Saved state**: a history this browser keeps, written at every step (**Autosave**) or saved under a name ({doc}`../m_state_history/03_saved_states_and_autosave`).
 - **Local storage**: persistent browser storage used for small preferences (e.g., theme, background, and the antialiasing preference under the key `cellucid_antialias`).
 - **Session storage**: storage that is cleared when the tab closes (used for sensitive tokens like GitHub OAuth in community annotation).
-- **Device preference**: a setting that describes the machine you are viewing on rather than the picture you made. A session bundle does not record it, and loading a session never changes it. `Antialiasing` is the only one; the theme, by contrast, travels with a session.
+- **Device preference**: a setting that describes the machine you are viewing on rather than the picture you made. A session bundle does not record it, and loading a session never changes it. `Antialiasing` is the only one; the theme, by contrast, travels with a session (`System` as `System`), and the one you picked comes back on your next visit.
 - **Automatic (`auto`)**: a stored preference that is a deferral rather than a value. The antialiasing preference has three states — `auto`, `on`, and `off` — and `auto` is the default, and what an absent key means. Cellucid resolves it from the open dataset's cell count and the view's dimension (on below 5,000,000 cells in a 3D view and below 200,000 in a 1D or 2D view, off at or above) and decides again every time a dataset is opened or the view changes dimension. Ticking or unticking the checkbox replaces `auto` with your choice, permanently and in both directions. This is also the second reason a session does not record the setting: a checkbox cannot express `auto`, so restoring a captured tick would turn "let the dataset decide" into a choice you never made.
 
 See {doc}`../l_sessions_sharing/02_what_gets_saved_and_restored` for what a

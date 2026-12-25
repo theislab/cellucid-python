@@ -125,8 +125,7 @@ from your file manager and drop it anywhere on the viewer. Samples dropped toget
 files, or their folders), and a matrix with its two lists, open as the folder they
 would lie in ({ref}`several samples as one dataset <open-several-samples>`). While you drag, an outline and a *Drop
 to open* card cover the viewer. A drop is read exactly as **Open… › File…** or **Open… › Folder…**
-would read it, and it replaces any load in progress like any other choice. Dropped
-on the start window, it closes that window, as its own buttons do. A
+would read it, and it replaces any load in progress like any other choice. A
 dropped folder's files are asked for several at a time, as many as the
 browser answers faster with, and in Chrome and Edge through the folder's
 handle, which those browsers list faster than its entries: measured on a

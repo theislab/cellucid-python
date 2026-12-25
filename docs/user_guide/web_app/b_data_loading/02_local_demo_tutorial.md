@@ -165,7 +165,7 @@ The full contract, including the optional default session, is in
 This avoids debugging “hosting problems” that are actually file problems.
 
 ```{figure} ../../../_static/screenshots/web_app/app-overview-cell-type.png
-:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 3D embedding fills the canvas in the matching colors.
+:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 2D embedding fills the canvas in the matching colors.
 :width: 1440px
 
 A loaded dataset in Cellucid: the sidebar controls the active view while the categorical legend maps directly to the colored points.
@@ -220,14 +220,14 @@ brings the samples back.
 **Shareable URL**
 
 ```text
-https://www.cellucid.com/?data=gh:owner/repo/catalog&dataset=pbmc_demo
+https://app.cellucid.com/?data=gh:owner/repo/catalog&dataset=pbmc_demo
 ```
 
 ## Optional: Your Own Sample Dataset List
 
 The **Sample dataset** list reads the catalog named by the page's
 `<meta name="cellucid-sample-catalog" content="...">` element in
-`cellucid/index.html` (www.cellucid.com names
+`cellucid/index.html` (app.cellucid.com names
 `https://theislab.github.io/cellucid-datasets/anndata/`). One `sampleCatalog`
 query field replaces it for a single launch:
 

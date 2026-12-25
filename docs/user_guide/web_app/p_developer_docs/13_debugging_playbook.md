@@ -22,7 +22,7 @@ It is intentionally **procedural**: follow it top-to-bottom when you hit a bug, 
 Before you click anything else, write down:
 
 1) **Where you ran Cellucid**
-   - Hosted: `https://www.cellucid.com`
+   - Hosted: `https://app.cellucid.com`
    - Local app: `http://localhost:4173` (`npm run serve` in your own `cellucid/` checkout)
    - A viewer opened by Python (`show_anndata()`, in a notebook or a browser tab) or R (`cellucid_view()`)
 
@@ -414,6 +414,12 @@ How to confirm:
 
 Deep dive:
 - {doc}`11_analysis_architecture`
+
+### Symptom: “A method stopped before it finished”
+
+The sentence on the page gives the error's words alone. The console has the error itself: `[Compute] <method> stopped
+before it finished:` for a method of Compute, `[<class>] <title> failed:` for an analysis. Its stack goes on into the
+worker that raised it, and names the worker and what it was asked (`utils/error-wire.js`).
 
 ---
 

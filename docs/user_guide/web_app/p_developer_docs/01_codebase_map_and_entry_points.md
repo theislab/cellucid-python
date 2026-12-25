@@ -90,7 +90,7 @@ cellucid/
     ├── fonts/  img/               # Static assets
     └── js/
         ├── analytics/             # Google Analytics helpers. Inert unless the
-        │                          #   page is www.cellucid.com's, in no frame
+        │                          #   page is app.cellucid.com's, in no frame
         │                          #   (see ui/core/ga-init.js). Reached only by
         │                          #   the dynamic import in app/optional-analytics.js,
         │                          #   so a blocker refusing it cannot stop the app.
@@ -265,8 +265,9 @@ It also exposes dev-friendly globals:
 - `window._cellucidState`
 - `window._cellucidHistories` (the dataset histories: `current()` is the
   history of the dataset shown)
-- `window._cellucidActions` (the page's action dispatcher) and `window._cellucidMemory()`
-  (the memory model's report)
+- `window._cellucidActions` (the page's action dispatcher), `window._cellucidViewsSteady()`
+  (whether every view is whole), `window._cellucidReads` (the reads under way) and
+  `window._cellucidMemory()` (the memory model's report)
 - `window._cellucidCompute` (Compute's queue, price and results) and
   `window._cellucidComputed` (the computed data of the dataset shown)
 - `window._cellucidUi` (the interface's modules)

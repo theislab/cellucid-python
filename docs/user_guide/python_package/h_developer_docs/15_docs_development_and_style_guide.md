@@ -91,14 +91,30 @@ Cellucid is a UI-heavy project. Screenshots are often the difference between:
 - a wet-lab user succeeding vs giving up,
 - and a maintainer understanding a bug report vs guessing.
 
-### Where to store images
+### Every picture of the app is taken by a script
 
-Recommended:
-- `cellucid-python/docs/_static/screenshots/<topic>/<filename>.png`
+The pictures are `cellucid-python/docs/_static/screenshots/<topic>/<name>.png`, and
+none is made by hand. `cellucid-python/docs/_tooling/screenshots/` holds the tool:
+`scenarios.mjs` has one entry per picture (the dataset, what is pressed, the size
+and the crop, and the words that describe it), and `capture.mjs` takes them. After a
+change of the app's look, one command takes them all again and brings the pages up to
+date:
 
-### How to add a verified screenshot
+```bash
+cd cellucid-python/docs/_tooling/screenshots
+node capture.mjs shoot --all --emit         # or the ids of some, in place of --all
+node capture.mjs list                       # the ids, and the pages that show each
+node capture.mjs shoot <id> --out /tmp/try  # try one, changing nothing in the docs
+```
 
-Use the MyST `{figure}` directive with a committed, visually reviewed image.
+An entry whose steps no longer find their controls is named at the end, and its
+picture stays as it was: mend the entry. The tool's `README.md` says what it needs
+and how an entry is written.
+
+### How to add a picture
+
+Write its entry, put a MyST `{figure}` directive on the page, and take it with
+`--emit`, which writes the width and the `:alt:` text from the entry.
 
 Example:
 
@@ -111,9 +127,8 @@ Style controls expose background, typography, and text sizing.
 ```
 ````
 
-Before committing, reproduce the documented state, inspect the image at full
-resolution, remove private identifiers, and confirm that the caption describes
-only what is visibly present.
+Before committing, look at the picture at full resolution: the caption describes
+only what is visible, and nothing in it is a person's own (a path, a name, a key).
 
 ---
 

@@ -56,13 +56,13 @@ ask for one, and puts figures, tables, a methods text and the session into a fol
 (claude-desktop-extension)=
 ### Claude on this computer
 
-1. Download [cellucid.mcpb](https://www.cellucid.com/cellucid.mcpb) and open it.
+1. Download [cellucid.mcpb](https://app.cellucid.com/cellucid.mcpb) and open it.
 2. Choose the folders with your data (Documents and Downloads, unless you change
    them) and press **Install**.
 3. Ask: "Using Cellucid, analyze pbmc.h5ad."
 
-The results go into the first of the folders. The first start fetches Cellucid, some
-400 MB; every start takes the newest release it can reach. To change the folders
+The results go into the first of the folders. The first start downloads Cellucid, some
+130 MB; every start takes the newest release it can reach. To change the folders
 later: **Settings › Extensions › Cellucid**, then quit Claude and open it again.
 
 (agent-plugin)=
@@ -71,7 +71,7 @@ later: **Settings › Extensions › Cellucid**, then quit Claude and open it ag
 An app that can run commands sets Cellucid up itself. This is the request the button
 writes or copies:
 
-> Set up Cellucid in this app: it analyzes single-cell data on my computer. Follow https://www.cellucid.com/setup.md. It installs uv (from Astral) and the Cellucid plugin (from the Theis lab, on GitHub), and fetches about 400 MB. Ask me before each.
+> Set up Cellucid in this app: it analyzes single-cell data on my computer. Follow https://app.cellucid.com/setup.md. It installs uv (from Astral) and the Cellucid plugin (from the Theis lab, on GitHub), and downloads about 130 MB. Ask me before each.
 
 The app asks you before each installation, and says when to quit it and open it again.
 You need not say where a file is: Cellucid looks for its name in your downloads, your
@@ -103,8 +103,7 @@ the tab you used last.
 ### Approve it once
 
 1. Claude or ChatGPT opens a page with a **code** and **Open Cellucid to
-   approve**, in your browser. That link opens Cellucid in the same browser
-   (straight to the question, without the start window) and asks
+   approve**, in your browser. That link opens Cellucid in the same browser and asks
    **Connect Claude?**.
 2. Check that the code matches the one on the page that asked, and **Allow**.
    **Deny**, or closing the dialog, sends the request away.

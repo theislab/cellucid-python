@@ -160,7 +160,7 @@ See {doc}`08_writing_robust_callbacks`.
 - **Selection indices don’t match your `adata`**: your AnnData row order changed after the viewer started.
 - **The output is empty or says the app did not load**: the notebook does not
   show widgets (`anywidget` missing where the notebook server runs), or the
-  browser cannot reach `https://www.cellucid.com` (see troubleshooting).
+  browser cannot reach `https://app.cellucid.com` (see troubleshooting).
 
 ## Troubleshooting
 

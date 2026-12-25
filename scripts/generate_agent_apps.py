@@ -9,7 +9,7 @@ words, stands here once; the release and the Pythons it runs on are
   how its server is started, and its licence (its skill and README are written by
   hand);
 - the Claude Desktop extension, ``cellucid.mcpb`` of the web app's repository,
-  which www.cellucid.com offers for download;
+  which app.cellucid.com offers for download;
 - ``setup.md`` beside it, which an AI app reads when the person asks it to set
   Cellucid up;
 - when asked, the file OpenAI's plugin directory takes, by which ChatGPT and Codex
@@ -64,7 +64,7 @@ CONNECTOR = "https://mcp.cellucid.com"
 
 NAME = "cellucid"
 TITLE = "Cellucid"
-SITE = "https://www.cellucid.com"
+SITE = "https://app.cellucid.com"
 DESCRIPTION = (
     "Analyze a single-cell file on your computer with Cellucid: from counts to clusters, cell types, figures, tables "
     "and a methods text. No API key, no window."
@@ -81,7 +81,7 @@ FETCHED = ["--python", PYTHONS]
 #: What a person sends to their AI app to have it set Cellucid up: what that is, what it installs and from whom.
 SENTENCE = (
     f"Set up {TITLE} in this app: it analyzes single-cell data on my computer. Follow {SITE}/setup.md. "
-    "It installs uv (from Astral) and the Cellucid plugin (from the Theis lab, on GitHub), and fetches about 400 MB. Ask me before each."
+    "It installs uv (from Astral) and the Cellucid plugin (from the Theis lab, on GitHub), and downloads about 130 MB. Ask me before each."
 )
 
 #: What the directories say of the connector. Claude's takes 2,000 characters.
@@ -99,7 +99,7 @@ samples to try.
 Your data file stays in your browser. This chat receives what it asks for: names, counts, summaries, values, results and pictures \
 of the plots. A switch in {TITLE} keeps the values of single cells out.
 
-You need a {TITLE} tab (www.cellucid.com) in your browser, where you allow the connection once. There is no account and no API \
+You need a {TITLE} tab (app.cellucid.com) in your browser, where you allow the connection once. There is no account and no API \
 key. {TITLE} is for research: not for decisions about a patient, and not for data that name one.
 """
 
@@ -227,9 +227,9 @@ may keep a start that failed.
 1. **uv, from Astral.** It fetches {TITLE}. Where the command `uv` is missing, ask, then:
    - macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
    - Windows, in PowerShell: `irm https://astral.sh/uv/install.ps1 | iex`
-2. **{TITLE} itself, from pypi.org, and a Python for it, from Astral.** Ask, and say what it is: about 400 MB, fetched
-   once, into uv's own folders in their home folder; nothing else on the computer changes, and no administrator is
-   needed. Where `uvx` is new and not found yet, it is in `~/.local/bin`.
+2. **{TITLE} itself, from pypi.org, and a Python for it, from Astral.** Ask, and say what it is: about 130 MB to
+   download, once, and 400 MB on the disk, in uv's own folders in their home folder; nothing else on the computer
+   changes, and no administrator is needed. Where `uvx` is new and not found yet, it is in `~/.local/bin`.
 
 ```text
 uvx --python "{PYTHONS}" {NAME} --version
@@ -244,6 +244,8 @@ uvx --python "{PYTHONS}" {NAME} --version
    - Claude Code: `claude plugin marketplace add {source}`, then `claude plugin install {NAME}@{NAME}`
    - Any other app, or where that command is missing: add the second lines to the app's own list of MCP servers, in the
      form the app writes them, with the whole path of `uvx` too, and leave what is there as it is.
+   - Where the computer has no `git`, which both commands need: do not install it. Leave the plugin out and add the
+     lines alone, the first for Codex and ChatGPT, the second for every other app. {TITLE} works the same.
 
 ```toml
 [mcp_servers.{NAME}]
@@ -277,7 +279,7 @@ def extension_manifest() -> dict[str, Any]:
             "Cellucid opens the file on your computer, takes each step where you can follow and undo it, and saves the "
             "figures, the tables, the methods text and a session that opens again in Cellucid.\n\n"
             "The data stay on your computer. Claude reads names, counts, summaries, results and pictures of them.\n\n"
-            "The first start fetches Cellucid (about 400 MB). It works in Chrome, Edge or Chromium where nobody sees it, "
+            "The first start downloads Cellucid (about 130 MB). It works in Chrome, Edge or Chromium where nobody sees it, "
             "or in a window of your browser where there is none of them."
         ),
         "author": PUBLISHER,

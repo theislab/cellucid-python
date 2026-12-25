@@ -73,9 +73,12 @@ data's own name, and `cellucid_action_result()` says so in a message of class
 dataset."; the sentences are in `request$said`). A name of several genes is
 never guessed: an action that wants one gene stops with the genes it may be
 (`code` `"ambiguous-gene"`), and in a list of genes the name is left as it is,
-and said. A refusal nobody collects arrives as a `command_error` naming its
-request (a warning unless a hook handles it; in a Jupyter notebook, where the
-viewer is heard between cells, the warning comes once, with the next call that
+and said. If the viewer cannot read the common names (no way to the library), it
+says that too, after the sentence of a refusal as well, and `cellucid_genes_search()`
+answers it as `note`; the names your data have work all the same. A refusal nobody
+collects arrives as a `command_error` naming its request (a warning unless a hook
+handles it; in a Jupyter notebook, where the viewer is heard between cells, the
+warning comes once, with the next call that
 names the viewer, and not at all when `cellucid_action_result()` has collected the
 refusal by then). `cellucid_mapping_set()` changes
 only the groups it names; the mapping the viewer then shows becomes
@@ -467,12 +470,12 @@ whole first: a damaged file is refused with "This session file is damaged: "
 and what is wrong; a file of another session format than 5 is
 refused with the viewer's own sentence; and a file written by a newer
 Cellucid than this package with "This session was written by a newer
-Cellucid (X) than this package reads (Y); update the cellucid package to
+Cellucid (X) than this package reads (Y); update the Cellucid package to
 read it." Each refusal is an error of class `cellucid_session_error` whose
-`code` names the rule the file breaks, the web app's and cellucid-python's
+`code` names the rule the file breaks, the web app's and `cellucid-python`'s
 code for the same file (`"session-chunk-twice"`, `"bundle-signature"`,
 `"session-newer"`). The history reads as data frames and records, function for
-function cellucid-python's `cellucid.history`:
+function `cellucid-python`'s `cellucid.history`:
 
 | Function | What it returns |
 |---|---|
@@ -519,7 +522,7 @@ viewer showed (the active history's head); `branch` takes a branch's last
 step, `step` any step (on `branch` when both are given) -- to the object it
 was saved on. `session` is a session `cellucid_read_session()` read, a file,
 or a `cellucid_request_session()` request (collected first; in a notebook, in
-a later cell). The rules are cellucid-python's
+a later cell). The rules are `cellucid-python`'s
 `apply_cellucid_session_to_anndata()`, row for row: both are held to one
 shared expected plan.
 
@@ -582,7 +585,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   category as its dataset did. `history_applied` says what each apply renamed,
   so a category renamed again, a rename taken back, names that changed places
   and categories made one are told apart; a name that could be two columns or
-  two categories is `not-applied` and says which. The rule is cellucid-python's
+  two categories is `not-applied` and says which. The rule is `cellucid-python`'s
   ({ref}`names-an-object-holds`).
 - **A name no file can hold as a key** (`NK/T`) stays the category's, and
   scanpy's records that use it as one say so: doublet scores by sample are
@@ -607,7 +610,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   their values when it was saved with them (the Save dialog's **Results**,
   and **Intermediates** for a neighbor graph or a PCA). Each element is one
   `computed` row, named `slot/key`, written by its structure, from one table
-  shared with the web app and cellucid-python (no method is computed in R):
+  shared with the web app and `cellucid-python` (no method is computed in R):
 
   | Element | Seurat | SingleCellExperiment |
   |---|---|---|
@@ -630,7 +633,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   modality: its gene columns to its feature metadata, its reduction to its
   assay. An R object has one cell frame, so a modality's cell column is
   `<key>_<modality>` there (`total_counts_rna`, Seurat's own `nCount_RNA`
-  convention), where cellucid-python writes `mod['rna'].obs['total_counts']`;
+  convention), where `cellucid-python` writes `mod['rna'].obs['total_counts']`;
   a reduction or record of a modality other than the default one is
   `<name>_<modality>`. An element of a modality the object does not have, or
   on the genes of a raw matrix (which an R object does not have), is
@@ -647,7 +650,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   those rows say so. `cellucid_computed_applied(object)` lists the results an
   object holds, each with its recipe and the version of every method behind its
   values (`code`); `session$computed` what the file
-  carries. The rules are cellucid-python's
+  carries. The rules are `cellucid-python`'s
   ({doc}`../../python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`).
 - **Gene programs** (`X_cnmf`) are a reduction `cnmf` of a Seurat object, the
   programs' names in its `misc$columns`, with each gene's score in each program
@@ -767,7 +770,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   itself (base64), so the history can be rebuilt from the object alone.
   A record another version wrote, which this one cannot read, is refused with
   code `object-record` before anything is written, and the message says how to
-  delete it. cellucid-python's `uns['cellucid']['history_applied']` holds the same
+  delete it. The Python package's `uns['cellucid']['history_applied']` holds the same
   records.
   The web app's record of what saves into a Zarr folder in place wrote
   (`in_place`) belongs to that folder: the apply drops it from the object it
@@ -781,12 +784,12 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   SingleCellExperiment or SummarizedExperiment (a data frame has none).
   `TRUE` on each row whose gene, as the mapping names genes, the set lists;
   a gene the object does not have is left out, with a warning. The name is
-  cellucid-python's: the set's name with each run of characters other than
+  `cellucid-python`'s: the set's name with each run of characters other than
   ASCII letters and digits one `_`, trimmed (`gene_set` when nothing is
   left), `_2`, `_3` on a clash, given over every set of the step in order. A
   mapping that reads no expression gets no column, and neither does one that
   reads the raw matrix's genes (an AnnData's `raw.var`, where
-  cellucid-python and the browser's copy put them): R's readers present one
+  `cellucid-python` and the browser's copy put them): R's readers present one
   matrix per modality and no raw matrix, so no session saved on an R object
   reads it, and a session saved on an AnnData whose step does keeps its sets
   in the record, with a warning that says why, as its computed `raw.var`
@@ -819,7 +822,7 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   character vector; another form is removed), merged levels keep their first
   level's color (colors that did not cover the levels are removed), a text
   column relabeled loses them, and a column left as it is keeps them. The
-  rule is cellucid-python's ({ref}`apply-column-colors`); `cellucid_pull()`
+  rule is `cellucid-python`'s ({ref}`apply-column-colors`); `cellucid_pull()`
   of a session file writes a field's colors the same way, under the column
   name it writes, and `cellucid_pull()` from a live viewer writes a
   categorical field with the colors its view in focus shows it in (the
@@ -853,9 +856,9 @@ Renamed "Cell type" it is `RNA:Cell type`, the object's column
   order is digested on, and a field `scanvi[3]`. A key the reduction is read
   as wins: a session naming both `X_scanvi` and `scanvi` (two arrays of its
   file) finds the object's one `scanvi` as `X_scanvi`, and `scanvi` absent.
-  cellucid-python applies the same session to the file itself, under the
+  The Python package applies the same session to the file itself, under the
   same keys.
-- **An object anndataR made from an AnnData applies.** cellucid-r itself
+- **An object anndataR made from an AnnData applies.** The R package itself
   reads no AnnData into an R object; Bioconductor's anndataR does
   (`anndataR::read_h5ad("atlas.h5ad", as = "SingleCellExperiment")` or
   `as = "Seurat"`). Its `LinearEmbeddingMatrix` reduced dimension (`X_pca`

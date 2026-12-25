@@ -92,7 +92,7 @@ The start stops before it serves anything, and says why the source gave no web
 app and why none can be served from this computer.
 
 ### Likely causes (ordered)
-- your environment cannot reach `https://www.cellucid.com` (or the configured
+- your environment cannot reach `https://app.cellucid.com` (or the configured
   `web_source_url`), and no copy of the app is kept yet
 - what answers is not the app (a proxy's own page): the error names the file
 - the error says that the web app of this version **is not published yet**: you
@@ -338,7 +338,7 @@ while the viewer refuses one column at a time as you select it.
 ### Likely causes (ordered)
 - the notebook front end does not show widgets (`anywidget` missing where the
   notebook *server* runs)
-- the browser cannot load the app from `https://www.cellucid.com` (offline,
+- the browser cannot load the app from `https://app.cellucid.com` (offline,
   blocked address); the output says “The page at … has not answered as a
   Cellucid viewer”
 

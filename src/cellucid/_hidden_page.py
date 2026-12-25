@@ -19,10 +19,11 @@ said when they started the server stands in their place
 person makes in it; the page decides every call by them and tells them to the
 agent, as it does for any agent.
 
-**The files it writes.** A page hands a file to its browser as a download; here
-they go into the folder given (:meth:`HiddenPage.save_into`), and the page
-says how many it handed over, so whoever waits for a file knows when all of
-them are there (:meth:`HiddenPage.arrivals`).
+**The files it writes.** A page hands a file to its browser as a download. Once
+they are taken (:meth:`HiddenPage.take_files`) the browser writes them into its
+own folder, which goes with the page, and the page says how many it handed
+over: whoever waits for a file knows when all of them are whole
+(:meth:`HiddenPage.arrivals`) and puts them where the person wants them.
 
 **What it may use.** A page sizes what it holds by the memory its browser
 reports, which is the computer's: where this process may use less (a Slurm
@@ -34,7 +35,6 @@ from __future__ import annotations
 import contextlib
 import json
 import threading
-from pathlib import Path
 
 from ._hidden_browser import _CLOSE_SECONDS, Arrival, HiddenBrowser, HiddenBrowserError
 from ._scratch import Scratch, _physical_memory_bytes, usable_memory_bytes
@@ -95,7 +95,7 @@ class HiddenPage:
         self._permissions = UNSEEN_PERMISSIONS if permissions is None else permissions
         self._scratch = Scratch()
         self._browser: HiddenBrowser | None = None
-        self._into: Path | None = None
+        self._files_taken = False
         self._closed = False
         self._lock = threading.Lock()
 
@@ -115,7 +115,7 @@ class HiddenPage:
                 folder = self._scratch.path() / "browser"
                 folder.mkdir(mode=0o700, exist_ok=True)
                 browser = self._browser = HiddenBrowser(folder)
-                browser.save_into(self._into)
+                browser.take_files(self._files_taken)
             browser.show(address, before=_told_first(self._permissions))
             while not (start := browser.read(_START))["ended"]:
                 if start["failure"] is not None:
@@ -137,14 +137,14 @@ class HiddenPage:
         except HiddenBrowserError:
             return False
 
-    def save_into(self, folder: Path | None) -> None:
-        """Where the files the page writes go from now on; None refuses them."""
-        self._into = folder
+    def take_files(self) -> None:
+        """Take the files the page writes from now on; until then they are refused."""
+        self._files_taken = True
         browser = self._browser
         if browser is not None:
             # One that ended is told as it is started again.
             with contextlib.suppress(HiddenBrowserError):
-                browser.save_into(folder)
+                browser.take_files(True)
 
     def arrivals(self) -> list[Arrival]:
         """Every file the page has handed over since it was shown, once each arrived or could not."""

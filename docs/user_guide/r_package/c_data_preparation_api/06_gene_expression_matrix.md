@@ -140,7 +140,7 @@ over every gene of the source's gene panel -- a targeted or integration panel,
 more genes than are stored but not the whole transcriptome -- are named with
 `total_counts_over = "source panel"` and recorded so (several modalities: one
 value, or `c(RNA = "source panel")`). A column of the object's own named
-`total_counts` is kept as given. cellucid-python's
+`total_counts` is kept as given. The Python package's
 `prepare(total_counts=)` writes the same; the contract is
 {ref}`total-counts-spec`.
 

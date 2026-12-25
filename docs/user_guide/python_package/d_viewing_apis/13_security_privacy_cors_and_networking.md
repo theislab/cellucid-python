@@ -29,11 +29,11 @@ Cellucid does not “upload your dataset to cellucid.com” in either workflow.
 
 ### The viewer UI
 
-A notebook widget's page is the app at `https://www.cellucid.com` (or your
+A notebook widget's page is the app at `https://app.cellucid.com` (or your
 `web_source_url`), loaded by your browser. A server instead downloads the **viewer UI assets** from:
 
 ```text
-https://www.cellucid.com
+https://app.cellucid.com
 ```
 
 and keeps them on this computer. This lets the UI and dataset API use the same
@@ -214,7 +214,7 @@ Cellucid’s viewer UI may run on a different origin than your dataset server in
 To make browser requests work, the server sends CORS headers.
 
 High-level behavior:
-- The server allows exactly the hosted app's origins (`https://www.cellucid.com`
+- The server allows exactly the hosted app's origins (`https://app.cellucid.com`
   and its bare apex) and pages on this machine (`localhost`, `127.0.0.1`, any
   port); no other site, including other `cellucid.com` names such as the
   documentation, can read your dataset from a browser tab.
@@ -265,7 +265,7 @@ Cross-Origin-Resource-Policy: cross-origin
   ignored the opener policy there).
 - **A notebook widget is not isolated**, whatever its host sends
   ({doc}`10_notebook_widget_mode_advanced`).
-- **The hosted app reads a local server as before.** www.cellucid.com,
+- **The hosted app reads a local server as before.** app.cellucid.com,
   isolated or not, reads `/_cellucid/…` under CORS; nothing a dataset server
   sends changes for it.
 

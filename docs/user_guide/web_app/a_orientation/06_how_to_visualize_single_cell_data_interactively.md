@@ -21,7 +21,7 @@ Every route ends in the same viewer, with millions of cells drawn on the GPU in
 
 ## Route 1: open a file in the browser
 
-1. Open [www.cellucid.com](https://www.cellucid.com).
+1. Open [app.cellucid.com](https://app.cellucid.com).
 2. Press **Open a file…** and pick your file (or **Open a folder…** for a Zarr
    store, a Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData
    store or a MatrixMarket folder), or drop it on the page.

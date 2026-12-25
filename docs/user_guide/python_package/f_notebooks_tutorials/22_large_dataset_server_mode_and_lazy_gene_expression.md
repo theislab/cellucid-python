@@ -223,7 +223,7 @@ object is drawn as written. Full rules:
 A notebook viewer needs nothing for a remote kernel: `show_anndata(...)` is a
 notebook widget, which reaches the kernel through the notebook's own
 connection, wherever the kernel runs and whether the notebook is HTTP or
-HTTPS. The browser loads the app from `https://www.cellucid.com`; the
+HTTPS. The browser loads the app from `https://app.cellucid.com`; the
 dataset's bytes go from the kernel to the viewer through the widget
 ({doc}`../e_jupyter_hooks/03_supported_environments_matrix`).
 
@@ -332,7 +332,7 @@ How to confirm:
 - read the last line printed; each of the four steps names its phase.
 
 Fix:
-- check the link to the configured source (`https://www.cellucid.com`, or
+- check the link to the configured source (`https://app.cellucid.com`, or
   `web_source_url=`); a server started with `serve_anndata(..., serve_web_ui=False)`
   (`cellucid serve --no-web-ui`) serves the data without fetching the viewer build
 - serve the file from disk instead of an in-memory object

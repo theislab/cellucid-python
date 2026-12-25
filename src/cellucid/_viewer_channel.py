@@ -741,13 +741,13 @@ def _other_release(schema: int | None) -> str:
     talk to this package, and what to do: the page says the same."""
     if schema is not None and schema > PROTOCOL_SCHEMA:
         return (
-            "The viewer did not open: its page, from www.cellucid.com, is newer than this cellucid package. "
+            "The viewer did not open: its page, from app.cellucid.com, is newer than this Cellucid package. "
             "Update the package (https://docs.cellucid.com/en/latest/user_guide/python_package/installation.html), "
-            "restart what uses it (the notebook's kernel, Python or the cellucid command) and open the viewer again."
+            "restart what uses it (the notebook's kernel, Python or the \"cellucid\" command) and open the viewer again."
         )
     return (
-        "The viewer did not open: its page is older than this cellucid package. The current page comes from "
-        "www.cellucid.com: check that it can be reached, and open the viewer again."
+        "The viewer did not open: its page is older than this Cellucid package. The current page comes from "
+        "app.cellucid.com: check that it can be reached, and open the viewer again."
     )
 
 

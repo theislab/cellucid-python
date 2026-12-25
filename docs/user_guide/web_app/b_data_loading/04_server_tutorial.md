@@ -93,12 +93,12 @@ notification. Start the server again and open its address again to continue.
 ### What success looks like in the browser
 
 ```{figure} ../../../_static/screenshots/server/open-served-dataset.png
-:alt: Cellucid opened at the Viewer URL of cellucid serve, the Pancreas sample colored by clusters: the Dataset box names Pancreatic endocrinogenesis (scVelo) with 3.7K cells and 3.8K genes, "Zarr v2 folder · cellucid serve" and "98 KB read in 11 requests"; Sample dataset reads "—", the Link or server bar is empty, and the State section's history shows Opened and Colored by clusters.
+:alt: Cellucid opened at the Viewer URL of a Cellucid server, the Pancreas sample colored by clusters: the Dataset box names Pancreatic endocrinogenesis (scVelo) with 3.7K cells and 3.8K genes, "Zarr v2 folder · Cellucid server" and what was read so far; Sample dataset reads "Choose a sample…", the Link or server bar is empty, and Categorical fields shows clusters.
 :width: 1440px
 
 The same server, opened at its printed Viewer URL. The **Dataset** box
 describes the server's dataset, with its format and the program serving it as
-its host (here `Zarr v2 folder · cellucid serve`, which is what any AnnData file
+its host (here `Zarr v2 folder · Cellucid server`, which is what any AnnData file
 served in priority order reads, an `.h5ad` of your own too; an `.h5ad`
 `prepare()` wrote reads `h5ad file`), and **Sample dataset** reads `Choose a sample…`:
 the dataset shown is not one of the samples. The **Link or server** bar stays empty — the
@@ -158,7 +158,7 @@ The server runs four numbered steps, then prints its URLs:
 ```text
 $ cellucid serve pbmc_demo.h5ad \
       --dataset-name "PBMC demo" --dataset-id pbmc-demo --no-browser --port 8766
-cellucid v0.9.9
+Cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad
@@ -179,13 +179,13 @@ cellucid v0.9.9
       ✓ Launch choices checked
 
 [4/4] Starting server...
-      Web app: checking the copy of https://www.cellucid.com
+      Web app: checking the copy of https://app.cellucid.com
 Cellucid web app: 100%|███████████████████| 20.1M/20.1M [00:01<00:00, 13.2MB/s]
       ✓ Web app ready
       ✓ Server ready
 
 ════════════════════════════════════════════════════════════
-  CELLUCID SERVER RUNNING
+  Cellucid server running
 ════════════════════════════════════════════════════════════
 
   Local URL:    http://127.0.0.1:8766
@@ -749,7 +749,7 @@ in the job's output file:
 
 ```text
 ════════════════════════════════════════════════════════════
-  CELLUCID SERVER RUNNING
+  Cellucid server running
 ════════════════════════════════════════════════════════════
 
   Local URL:    http://127.0.0.1:8765
@@ -804,7 +804,7 @@ printed in one line, because community annotations go by it:
 
 ```text
 $ cellucid serve lung_atlas.h5ad --no-browser
-cellucid v0.9.9
+Cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/lung_atlas.h5ad
@@ -835,7 +835,7 @@ your data — another process holds the port.
 ```text
 $ cellucid serve pbmc_demo.h5ad \
       --dataset-name "PBMC demo" --dataset-id pbmc-demo --no-browser --knn connectivities
-cellucid v0.9.9
+Cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad

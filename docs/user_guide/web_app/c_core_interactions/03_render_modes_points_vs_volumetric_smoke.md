@@ -201,17 +201,17 @@ of a few cells (a lone cell is a pale touch of ink), and treat the picture as a
 picture: how dark a place is depends on the view, as the paragraph after the
 figures says. It is not a density estimate you can quote.
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink.svg
-:alt: Placeholder for a screenshot of the whole window in Density ink: the Suo atlas in 2D, colored by cell type, drawn as ink that adds up where cells crowd, and the sidebar with the Ink strength slider under Shader quality.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink.png
+:alt: The whole window in Density ink: the Suo atlas in 2D, colored by cell type, drawn as ink that adds up where cells crowd, each type's ink its color, and the sidebar showing Shader quality at Density ink with the Ink strength slider at 1.00× below it.
+:width: 1440px
 
 A whole atlas in `Density ink`: the dark places are where most of its cells
 lie, and where two cell types overlap the ink is between their colors.
 ```
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink-dark.svg
-:alt: Placeholder for a screenshot of the same window in the dark theme.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-dark.png
+:alt: The same window in the dark theme: the cell types' ink glows where the cells crowd on the dark background, and the sidebar shows Shader quality at Density ink with Ink strength at 1.00×.
+:width: 1440px
 
 On a dark background the same ink is light: the crowds glow.
 ```
@@ -240,31 +240,31 @@ go away with it:
 Colors are mixed in linear light, as light mixes: where a red group and a green
 group overlap the ink is yellow, not a muddy brown.
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-low.svg
-:alt: Placeholder for a screenshot of Density ink on cell type with Ink strength at its lowest, 0.25×: the ink is pale and only the most crowded places are dark.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-low.png
+:alt: Density ink on cell type with Ink strength at its lowest, 0.25×: the ink is pale and only the most crowded places are dark.
+:width: 1440px
 
 `Ink strength` at `0.25×`: only the crowds are left.
 ```
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-high.svg
-:alt: Placeholder for a screenshot of Density ink on cell type with Ink strength at its highest, 4.00×: every cell is darker and the crowds saturate.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-high.png
+:alt: Density ink on cell type with Ink strength at its highest, 4.00×: every cell is darker and the crowds saturate.
+:width: 1440px
 
 At `4.00×` the sparse cells show too, and the crowds no longer differ.
 ```
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-values.svg
-:alt: Placeholder for a screenshot of Density ink on the gene CD14 with Mix at Values: where cells overlap their expression is averaged and the average colored.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-values.png
+:alt: Density ink on the gene CD14 (Gray for zero on, colors spanned over 1 to 26) with Mix at Values: where cells overlap their expression is averaged and the average colored, so every color is on the viridis map; the sidebar shows Ink strength and the Mix select at Values.
+:width: 1440px
 
 A gene with `Mix` at `Values`: every color is on the legend, the mean of the
 cells there.
 ```
 
-```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-colors.svg
-:alt: Placeholder for a screenshot of the same CD14 view with Mix at Colors: where purple and yellow cells crowd the ink is a gray-green no cell has.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-colors.png
+:alt: The same CD14 view with Mix at Colors: the cells' own colors are mixed where they overlap, so where purple and yellow cells crowd the ink is a gray-green no cell has; the sidebar shows the Mix select at Colors.
+:width: 1440px
 
 The same view with `Mix` at `Colors`: the gray-greens are mixtures, not values
 on the legend.
@@ -402,6 +402,7 @@ The noise is made over many frames, seconds at `128³` on a software renderer.
 Until it is ready the cells stay drawn as points, and a line under
 `Render mode` says how far it is (`Preparing the smoke… 40%`, then
 `Drawing the smoke…` until the first frame of the cloud, when the line goes).
+A figure asked for meanwhile waits for the cloud.
 
 ## What is rebuilt, and when
 

@@ -56,8 +56,9 @@ def test_the_apps_show_the_web_apps_own_picture() -> None:
 
 
 def test_the_site_offers_the_extension_and_the_setup_page_of_this_release(generator: ModuleType) -> None:
-    for name, made in ((generator.EXTENSION, generator.extension()), (generator.SETUP, generator.setup())):
-        assert web_file(name).read_bytes() == made, f"{name}: run python scripts/generate_agent_apps.py"
+    made = {generator.EXTENSION: generator.extension(), generator.SETUP: generator.setup()}
+    stale = [name for name, content in made.items() if web_file(name).read_bytes() != content]
+    assert not stale, f"{stale}: run python scripts/generate_agent_apps.py"
 
 
 def test_the_extension_starts_this_release_with_the_folders_the_person_sees(generator: ModuleType, tmp_path: Path) -> None:
@@ -121,7 +122,7 @@ def test_the_extension_starts_whether_or_not_a_newer_release_can_be_fetched(gene
         encoding="utf-8",
         check=True,
     )
-    assert started.stdout.split() == [PROJECT["name"], PROJECT["version"]], "only Cellucid itself writes to the app"
+    assert started.stdout.split() == ["Cellucid", PROJECT["version"]], "only Cellucid itself writes to the app"
     left = "a newer one" if uv == "fetches a newer release" else "the release that is here"
     assert [file.read_text(encoding="utf-8") for file in (lock, folder / "packages")] == [left, left]
 
@@ -257,6 +258,9 @@ def test_every_app_that_reads_plugins_takes_this_one() -> None:
         assert front["name"] == skill.name
         assert set(front) <= {"name", "description", "license", "metadata", "compatibility", "allowed-tools"}
         assert 0 < len(front["description"]) <= 1024
+        # Claude Code asks once, for the skill, then no more for the tools of this plugin's server, and of no other.
+        plugin, [server] = _json("agent-plugin", ".claude-plugin", "plugin.json")["name"], _json("agent-plugin", ".mcp.json")["mcpServers"]
+        assert front["allowed-tools"] == f"mcp__plugin_{plugin}_{server}__*"
 
 
 def test_the_skill_names_tools_that_exist() -> None:

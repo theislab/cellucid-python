@@ -7,22 +7,27 @@ The page is a stand-in here, so each moment is the test's to choose;
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import queue
 import socket
+import tempfile
 import threading
-import time
+from collections.abc import Iterable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, BinaryIO
 
 import pytest
+from _mcp_client import until
 from _refusals import refused
 
-from cellucid import _agent_viewer
+from cellucid import _agent_viewer, _saved_file
+from cellucid._agent_files import AgentFiles
 from cellucid._agent_link import ViewerAgentPort, ViewerUnavailableError
 from cellucid._agent_viewer import AgentViewer, Kept
-from cellucid._hidden_browser import HiddenBrowserError
+from cellucid._hidden_browser import Arrival, HiddenBrowserError
 from cellucid._mcp_core import (
     IN_WINDOW,
     NOTHING_OPEN,
@@ -357,8 +362,7 @@ def test_a_session_whose_page_goes_is_a_dataset_that_did_not_open(opened: tuple[
     page.go.set()
     viewer.answers = False
     opening = own.start_opening("/data/pbmc.h5ad", Path("/data/work.cellucid-session"))
-    while not viewer.loaded:
-        time.sleep(0.001)
+    until(lambda: viewer.loaded, "the session's load")
     viewer._agent_port.shown = False
     own.wait_for(opening, lambda words: None, threading.Event())
     assert opening.failure is not None and "went before it answered" in opening.failure and viewer.stopped
@@ -429,6 +433,49 @@ def test_a_history_the_page_cannot_read_or_open_is_not_said_to_be_gone(
     link = _ready(own)
     answer = session.with_files(link, {"content": [], "isError": False})
     assert any(port.refusal in block["text"] for block in answer["content"]) and own.said_next() is None
+
+
+def test_a_file_the_page_wrote_is_said_with_where_it_is_and_one_that_is_not_there_with_why(
+    opened: tuple[AgentViewer, Page, Viewer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own, page, _viewer = opened
+    link = _worked_in(opened)
+    files, results = AgentFiles([]), tmp_path / "results"
+    files.choose_results(results)
+    session = LocalAgentSession(own=own, files=files, summaries_only=True, discover=list)
+    browsers = tmp_path / "browser"
+    browsers.mkdir()
+
+    def hand_over(name: str, whole: bool) -> Arrival:
+        arrival = Arrival("page", browsers / name, f"{name}.csv")
+        arrival.file.write_text(name)
+        arrival.whole = whole
+        return arrival
+
+    def said() -> tuple[bool, list[str]]:
+        answer = session.with_files(link, {"content": [], "isError": False})
+        return answer["isError"], [block["text"] for block in answer["content"]]
+
+    arrivals = [hand_over("one", True), hand_over("cut", False), hand_over("two", True)]
+    monkeypatch.setattr(page, "arrivals", lambda: arrivals)
+    failed, (cut, written) = said()
+    assert failed and "cut.csv" in cut and tempfile.gettempdir() in cut, cut
+    assert sorted(path.read_text() for path in results.iterdir()) == ["one", "two"]
+    assert all(json.dumps(str(path)) in written for path in files.written) and len(files.written) == 2, written
+    assert said() == (False, []), "each once"
+
+    # The disk of the results is full: that is said, and the files after it are written.
+    def full(out: BinaryIO, parts: Iterable[bytes]) -> None:
+        for part in parts:
+            out.write(part)
+            if part == b"three":
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(_saved_file, "_write", full)
+    arrivals += [hand_over("three", True), hand_over("four", True)]
+    failed, (cut, written) = said()
+    assert failed and "three.csv" in cut and str(results) in cut and os.strerror(errno.ENOSPC) in cut, cut
+    assert sorted(path.name for path in results.iterdir()) == ["four.csv", "one.csv", "two.csv"] and "four.csv" in written
 
 
 def _worked_in(opened: tuple[AgentViewer, Page, Viewer]) -> Port:

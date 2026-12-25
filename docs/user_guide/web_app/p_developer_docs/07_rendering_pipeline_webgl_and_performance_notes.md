@@ -105,7 +105,9 @@ Hard constraints:
     is a fixed blue-noise tile, so a still camera with `Animation speed` 0
     produces identical frames, and `SmokeRenderer.needsContinuousFrames()`
     then lets the viewer stop drawing, as it does while the noise is made and
-    the points stand in for the cloud.
+    the points stand in for the cloud. The noise is begun as the smoke is
+    chosen (`SmokeRenderer.prepareNoise`), not by the cloud's first frame, so
+    a figure asked for in a hidden page has its cloud too.
   - A smoke frame is one pane over the whole canvas: its backdrop, the cloud,
     and the centroid labels, placed as over the points (`placePaneLabels`).
     None of the pane's other layers is drawn with the cloud.
@@ -300,6 +302,10 @@ Hard constraints:
   - With antialiasing off, `beginFrame` binds framebuffer zero and
     `resolveFrame` does nothing: the frame costs nothing extra, and nothing is
     allocated until it is switched on.
+  - The target is allocated by the first frame after the switch.
+    `viewer.getAntialiasing()` answers what is in force, not whether that frame
+    came: a viewer out of sight draws none, and a figure of it is asked for all
+    the same.
   - The target is made again in the first frame at each new drawing-buffer
     size (a window resize, a phone turned), as are the kept base
     layers (`base-layer-cache.js`), the density ink's targets, the

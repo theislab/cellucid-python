@@ -88,9 +88,9 @@ Both read the joined graph: it is the dataset’s neighbor graph now, and
 The protein colors the T cells evenly. The gene is missing from about three in
 ten of them: a cell has few RNA molecules of a gene and thousands of its protein.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-cite-seq-protein-gene.svg
-:alt: Placeholder for a screenshot of the 5k PBMC sample with surface proteins in two views of its computed UMAP: the first colored by the antibody CD3_TotalSeqB as its centered log ratio, the second by the gene CD3E, with the legend of the second in the sidebar.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-cite-seq-protein-gene.png
+:alt: The 5k PBMC sample with surface proteins in two views of its computed UMAP: the first colored by the antibody CD3_TotalSeqB as its centered log ratio, the second by the gene CD3E, with the legend of the second in the sidebar.
+:width: 1440px
 
 CD3 on the same cells: the protein in the first view, its gene in the second.
 ```
@@ -111,9 +111,9 @@ compares the two. The cells between them on CD4 are monocytes, which carry some
 of it: with the UMAP in a view beside this one, you see where the cells of a gate
 lie.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-cite-seq-gate.svg
-:alt: Placeholder for a screenshot of the 5k PBMC sample with surface proteins with every cell at its CD4 and its CD8a, two highlight pages named CD4 T cells and CD8 T cells, and the cells of the second lit in the view.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-cite-seq-gate.png
+:alt: The 5k PBMC sample with surface proteins with every cell at its CD4 and its CD8a, two highlight pages named CD4 T cells and CD8 T cells, and the cells of the second lit in the view.
+:width: 1440px
 
 CD4 against CD8a as the centered log ratio, the gated CD8 T cells lit.
 ```

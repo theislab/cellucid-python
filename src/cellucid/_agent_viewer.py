@@ -3,7 +3,7 @@ The viewer ``cellucid mcp`` opens itself: a dataset it serves, and the page
 that shows it, an unseen one (``--headless``) or a window of the person's
 browser. Where the first thing asked for is a sample or a link, no file is
 there to serve: the page is served with no dataset (:meth:`AgentViewer.start_page`)
-and opens it itself, as www.cellucid.com does.
+and opens it itself, as app.cellucid.com does.
 
 A call an agent makes meanwhile waits here (:meth:`AgentViewer.ready`): for
 the dataset to be served, then for the page to hold the viewer's channel. It
@@ -102,8 +102,8 @@ NOT_OPENED = "Cellucid could not open {target}: {reason}"
 #: Why the work cannot go on in a window.
 NO_WINDOW = (
     "No window can be opened from here: this computer has no screen for it, or no browser took the address.{unseen} "
-    "To let the person see it, write the session (history_share) and tell them to open the dataset and then that file at www.cellucid.com, "
-    "or with cellucid serve, on a computer with a screen."
+    "To let the person see it, write the session (history_share) and tell them to open the dataset and then that file at app.cellucid.com, "
+    "or with \"cellucid serve\", on a computer with a screen."
 )
 WINDOW_NOT_SHOWN = "A window was asked for, but no page showed the viewer within a minute.{unseen}"
 GOES_ON_UNSEEN = " The work goes on unseen."
@@ -473,10 +473,10 @@ class AgentViewer:
 
     # -- files -----------------------------------------------------------------
 
-    def save_into(self, folder: Path) -> None:
-        """Where the files of the unseen page go from now on."""
+    def take_files(self) -> None:
+        """Take the files the unseen page writes from now on (:meth:`arrivals`)."""
         if self._page is not None:
-            self._page.save_into(folder)
+            self._page.take_files()
 
     def arrivals(self) -> list[Arrival]:
         """The files the unseen page has written since it was shown; none of a

@@ -41,6 +41,34 @@ Where its bytes are:
 | every other array | one file a result, `cellucid-computed/<dataset>/<name>.bin` in the origin-private file system, each array starting on a 16 KiB page |
 | a result whose arrays come to less than 1 MiB | no file: its bytes are kept with its entries |
 | a result the browser has no room for (its record says `noRoom`, and its run's card says so), and every result of a window without storage | memory, for as long as the dataset is open in the tab |
+| a result made while the storage gives no answer (its record says `waits`) | memory, then as above as soon as the storage answers |
+
+No run waits for a storage that gives no answer ({doc}`../23_decisions_partial_reading`).
+What it made then waits in memory and is written, byte for byte as it was laid
+out, once the storage answers (`computed-store.js` `keep`); that question is
+asked outside the budget, for nobody waits for it. A run that ends when the
+storage answers again ends with its result kept. The reader worker tells the page with
+`computed-settled` (`computed-data.js` `waiting`). Until then the result's row
+reads *this visit only*, and leaving the page or replacing the dataset asks
+first (`app/unkept-work-guard.js`). Only these two are told
+(`onLastingChange`): the result and its values are as they were, so nothing
+that reads or draws them (`subscribe`) has anything to do again. One there turns out to be no room for stays,
+and says `noRoom`; a dataset without a version has no later visit, so nothing
+of it waits.
+
+A result an earlier visit kept that is looked for during such a silence is not
+found, and `record` says `undefined`, not null
+({doc}`../23_decisions_partial_reading`, "No answer is not 'not here'"). The
+store tells whoever opened it once the storage answers (`onAnswered`, the
+worker's `computed-answered`), and the page mounts what the state shown names
+again where one it had not found is kept there (`computed-data.js` `onAnswered`):
+nothing is made. What this store holds
+already, in memory or open, it knows without asking (`inHand`). A session being
+saved, and a run that reads a replaced result, ask as a person's press does, and
+fail with the reason where there is still no answer.
+
+A read's `[cellucid:read]` line says whether a computed result came
+from the browser's storage or from the tab's memory.
 
 `<dataset>` is the digest of the file with its version (and its address's);
 a file whose version cannot be told gets a folder of the opening's own,
@@ -155,7 +183,11 @@ the run took. A record's arrays keep the dtype they were made in when read back
 Results are kept **by reference** (`computedRefer(holder, ids)`). The tab
 refers to every result a step of the open history names, a saved state to
 the results it names; what nothing refers to is the first to go when room
-is needed, and is removed when a page idles. Session › Stored › Manage lists
+is needed, and is removed when a page idles. The saved state is told of a result after the write
+of its step, since it must be listed first; in that moment only the tab names it.
+Leaving the page then asks first, and replacing the dataset waits until it is
+told (`dataset-history.js` `resultsUnnamed`, `whenResultsNamed`; no longer than
+a storage may be silent). Session › Stored › Manage lists
 a dataset's computed data as one row, with its results behind *Results*.
 
 **The cells of a scope** (the cells a result was computed on, as ascending
@@ -172,7 +204,7 @@ nothing lasts, one the open history names. A told scope is settled by its
 result being written, by a holder naming it, or by `releaseScopes` (the work
 ended with no result). `scope(digest)` answers either place.
 `computedRecord(id)` answers whether a result is kept, with
-no claim (a price asks it).
+no claim (a price asks it): its record, null, or `undefined` for no answer.
 
 (compute-record-analysis-code)=
 #### An analysis's result says its code too
@@ -249,6 +281,8 @@ Of 2026-11-15 and from the measurements below, where a row gives no date.
 | every piece is copied into a buffer of the worker's own before it is written (since 2026-11-18 a piece arrives over a port in an ordinary buffer of its own on both transports, and is written as it is: the reader never holds a computation's arena) | a synchronous access handle accepts a view of shared memory in every engine, but WebKit writes from one at 197 MB/s against 4.4 GB/s from an ordinary buffer (Measurements); one path for every engine and both transports | writing straight from the arena region where an engine is fast at it (two paths) |
 | a categorical's codes are narrowed to anndata's width as they pass | a kernel labels in 32 bits; a million cells in 8 clusters are 1 MB kept, not 4, and the element is what anndata would write | storing the kernel's width |
 | a write the browser refuses twice keeps the result in memory | the computation is done and the person waits for it: losing it to a full disk would run it again for the same refusal | failing the run; a size refused before the write (an estimate is not a limit) |
+| a result made while the storage gives no answer is written once it does (2026-12-24) | on a slow disk an opening can use up the time a person waits for the storage, and the first result, often a neighbor graph, was then in memory for good, unsaid: a reload lost it, and a saved AnnData left it out | letting the run wait for the storage (the budget is there so that nothing does); only saying it (each such reload would compute the result again) |
+| the page asks before it is left, and another dataset waits, while only the tab names a kept result (2026-12-24) | the step was kept and its result was nobody's: the next page to idle removed it. Seen by holding the list of saved states back: left or replaced then, the result was gone in every round | telling the saved state before its first write (a tab that dies in between leaves a holder nothing ever removes); keeping what a closed tab named (nothing would ever go) |
 | a result of a file without a version belongs to the opening | nothing tells a later opening that the bytes are the same; a result of other bytes must never be shown | keeping them under the address (wrong values after the file changed) |
 | the method's kernel has a fingerprint of its own | a fix to one kernel makes that method's results again, with what was made from them, and no other's; the layout's fingerprint covers only what decides a kept result's bytes and names | one fingerprint for all computed data (every kernel change would empty every result) |
 | values are named by the result's id and the code of every method behind them (2026-12-22) | a mend of ComBat left the graph, the UMAP and the clusters made from the wrong values with a valid stamp of their own; and a session or a saved AnnData, which said no code, gave earlier values back as today's when a person ran the method again. One text made of the texts of what was read stays true wherever values travel, and is compared once | the code in the recipe, so in the id (every step of a history would name another result after a mend, a golden would change with a kernel, and a notebook's recipe names no code of ours); a list of a result's inputs with a fingerprint each, compared one by one (the inputs may not be there to ask); a version number raised by hand |

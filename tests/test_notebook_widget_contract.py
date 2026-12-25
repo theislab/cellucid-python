@@ -19,7 +19,6 @@ import json
 import struct
 import sys
 import threading
-import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +26,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _mcp_client import PATIENCE, NothingCame, until
 from _refusals import refused
 from _web_root import assert_shared_file
 
@@ -77,30 +77,32 @@ class FrontEnd:
                 if content["v"] == self.view and (kind is None or content["t"] == kind)
             ]
 
-    def wait_for(self, predicate, timeout: float = 5.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            for content, buffers in self.messages():
-                if predicate(content):
-                    return content, buffers
-            time.sleep(0.01)
-        raise AssertionError(f"the widget did not send it; it sent {[c for c, _ in self.messages()]}")
+    def wait_for(self, predicate):
+        """The first message ``predicate`` takes, once the widget has sent it."""
+        def found():
+            return next(((content, buffers) for content, buffers in self.messages() if predicate(content)), None)
 
-    def fetch(self, *requests: dict[str, Any], timeout: float = 10.0) -> list[tuple[dict[str, Any], bytes]]:
+        try:
+            return until(found, "the widget's message")
+        except NothingCame as nothing:
+            raise AssertionError(f"{nothing}; it sent {[content for content, _ in self.messages()]}") from None
+
+    def fetch(self, *requests: dict[str, Any]) -> list[tuple[dict[str, Any], bytes]]:
         """The answers to ``requests``, in the order asked: each is answered
         on a thread of its own, and sent as it is ready."""
         before = len(self.messages("answers"))
         self.post({"t": "fetch", "requests": list(requests)})
         ids = [request["id"] for request in requests]
-        deadline = time.monotonic() + timeout
-        while True:
-            answered = {}
-            for content, buffers in self.messages("answers")[before:]:
-                for answer in content["answers"]:
-                    answered[answer["id"]] = (answer, buffers[answer["buffer"]] if answer["buffer"] >= 0 else b"")
-            if all(i in answered for i in ids) or time.monotonic() > deadline:
-                return [answered[i] for i in ids if i in answered]
-            time.sleep(0.005)
+
+        def answered():
+            answers = {
+                answer["id"]: (answer, buffers[answer["buffer"]] if answer["buffer"] >= 0 else b"")
+                for content, buffers in self.messages("answers")[before:]
+                for answer in content["answers"]
+            }
+            return [answers[i] for i in ids] if answers.keys() >= set(ids) else None
+
+        return until(answered, f"the answers to {ids}")
 
     def connect(self, socket_id: int = 0) -> None:
         widget = self.widget
@@ -151,7 +153,7 @@ def front(widget: Widget):
 
 def test_the_credentials_go_only_to_the_output_that_asked_and_never_into_the_widget_state(widget, front):
     assert widget.height == 480
-    assert widget.web_source_url == "https://www.cellucid.com"
+    assert widget.web_source_url == "https://app.cellucid.com"
     state = json.dumps({key: str(value) for key, value in widget.get_state().items()})
     assert widget._viewer_token not in state
     front.post({"t": "attach"})
@@ -236,7 +238,7 @@ def test_a_slow_request_holds_back_no_other_and_frees_the_kernel_at_once(widget,
     def slow_first(method, path, range_header):
         if path == "_cellucid/info":
             answered_on.append(threading.get_ident())
-            assert release.wait(10)
+            assert release.wait(PATIENCE)
         return answer_request(method, path, range_header)
 
     server.answer_request = slow_first
@@ -263,11 +265,22 @@ def test_answers_ready_together_share_a_message(widget, front):
     import cellucid.jupyter._widget as module
 
     assert module._ANSWER_MESSAGE_INTERVAL == 2 / 1000
-    before = len(front.messages("answers"))
-    answers = front.fetch(*({"id": index, "method": "GET", "path": "_cellucid/health", "range": None} for index in range(60)))
-    assert [answer["status"] for answer, _ in answers] == [200] * 60
-    messages = front.messages("answers")[before:]
-    assert len(messages) < 60
+    outbox, on_its_way, received = widget._answers._outbox, [], threading.Event()
+
+    def the_first_is_held(content, buffers=None):
+        on_its_way.append(content["answers"])
+        assert received.wait(PATIENCE)
+        front.receive(content, buffers)
+
+    widget.send = the_first_is_held
+    front.post({"t": "fetch", "requests": [{"id": index, "method": "GET", "path": "_cellucid/health", "range": None} for index in range(60)]})
+    until(lambda: sum(map(len, on_its_way)) + len(outbox) == 60, "the answers, while the first message is on its way")
+    received.set()
+    until(lambda: not outbox and len(front.messages("answers")) == len(on_its_way), "the last message")
+    assert sorted(answer["id"] for message in on_its_way for answer in message) == list(range(60))
+    assert {answer["status"] for message in on_its_way for answer in message} == {200}
+    # What was ready behind the first message went in one.
+    assert len(on_its_way) <= 2
 
 
 def test_the_channel_runs_over_the_comm_commands_first_then_events_in_order(widget, front):
@@ -280,10 +293,7 @@ def test_the_channel_runs_over_the_comm_commands_first_then_events_in_order(widg
 
     ready = _example_event("ready")
     front.post({"t": "text", "s": 0, "text": json.dumps(ready)})
-    deadline = time.monotonic() + 5
-    while widget.state.ready is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert widget.state.ready is not None
+    until(lambda: widget.state.ready is not None, "the viewer's ready event")
 
     # A selection, sent in pieces as the front end splits a binary frame:
     # the protocol's example header, with cells of the four this widget
@@ -298,9 +308,7 @@ def test_the_channel_runs_over_the_comm_commands_first_then_events_in_order(widg
     front.post({"t": "binary", "s": 0, "last": False}, [frame[:3]])
     front.post({"t": "binary", "s": 0, "last": False}, [frame[3:11]])
     front.post({"t": "binary", "s": 0, "last": True}, [frame[11:]])
-    deadline = time.monotonic() + 5
-    while not seen and time.monotonic() < deadline:
-        time.sleep(0.01)
+    until(lambda: seen, "the selection")
     assert [list(event["cells"]) for event in seen] == [example["cells"]]
 
     # An action whose parameters hold cells is a binary frame, sent whole as one buffer.
@@ -365,12 +373,13 @@ def test_a_cell_cannot_wait_for_the_viewer_but_another_thread_can(widget, front)
 
     front.connect()
     caught: list[Any] = []
-    waiting = threading.Thread(target=lambda: caught.append(widget.wait_for_event("hover", timeout=10)))
+    waiting = threading.Thread(target=lambda: caught.append(widget.wait_for_event("hover", timeout=PATIENCE)))
     waiting.start()
-    time.sleep(0.1)
+    # It takes the next hover, so none is sent before it waits.
+    until(lambda: widget._waiters, "the wait for the hover")
     hover = _example_event("hover")
     front.post({"t": "text", "s": 0, "text": json.dumps(hover)})
-    waiting.join(10)
+    waiting.join(PATIENCE)
     assert caught and caught[0]["cell"] == hover["cell"]
 
 
@@ -394,10 +403,8 @@ def test_a_refusal_between_cells_is_said_in_the_next_cell(widget, front, monkeyp
     # The channel handles events in order: once the hover after it is in,
     # the refusal has been handled.
     front.post({"t": "text", "s": 0, "text": json.dumps(_example_event("hover"))})
-    deadline = time.monotonic() + 5
-    while widget.state.hover is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert widget.state.command_error is not None and widget.state.hover is not None
+    until(lambda: widget.state.hover is not None, "the hover after the refusal")
+    assert widget.state.command_error is not None
     assert refusal["reason"] not in capsys.readouterr().err
     shell.events.trigger("pre_run_cell", None)
     shell.events.trigger("post_run_cell", None)
@@ -419,7 +426,7 @@ def test_what_a_hook_prints_and_how_it_failed_is_shown_under_the_viewer(widget, 
         print("cell", event["cell"], end="")
         print(" of the viewer", file=sys.stderr)
         hook_runs.set()
-        assert cell_printed.wait(5)
+        assert cell_printed.wait(PATIENCE)
         print("no line break", end="")
 
     @widget.on_hover
@@ -431,7 +438,7 @@ def test_what_a_hook_prints_and_how_it_failed_is_shown_under_the_viewer(widget, 
     front.connect()
     hover = _example_event("hover")
     front.post({"t": "text", "s": 0, "text": json.dumps(hover)})
-    assert hook_runs.wait(5)
+    assert hook_runs.wait(PATIENCE)
     print("a cell's own line")
     cell_printed.set()
     front.wait_for(lambda content: content["t"] == "printed" and "the hook's own mistake" in content["text"])
@@ -443,10 +450,7 @@ def test_what_a_hook_prints_and_how_it_failed_is_shown_under_the_viewer(widget, 
     assert all(content["text"].endswith("\n") for content, _ in front.messages("printed"))
     said = capsys.readouterr()
     assert said.out == "a cell's own line\n" and said.err == ""
-    deadline = time.monotonic() + 5
-    while (sys.stdout, sys.stderr) != streams and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert (sys.stdout, sys.stderr) == streams, "the streams are as they were once no hook runs"
+    until(lambda: (sys.stdout, sys.stderr) == streams, "the streams as they were once no hook runs")
 
 
 def test_a_session_is_asked_in_one_cell_and_collected_in_the_next(widget, front):
@@ -463,9 +467,7 @@ def test_a_session_is_asked_in_one_cell_and_collected_in_the_next(widget, front)
     frame = _binary_frame({"type": "session_bundle", "requestId": request_id}, _bundle())
     front.post({"t": "binary", "s": 0, "last": False}, [frame[:20]])
     front.post({"t": "binary", "s": 0, "last": True}, [frame[20:]])
-    deadline = time.monotonic() + 5
-    while not request.done and time.monotonic() < deadline:
-        time.sleep(0.01)
+    until(lambda: request.done, "the session file")
     session = request.result()
     try:
         assert session.path.read_bytes() == _bundle()
@@ -490,10 +492,7 @@ def test_a_removed_output_closes_its_channel(widget, front):
     front.connect()
     registration_socket = widget._sockets[("out-1", 0)]
     front.post({"t": "detach"})
-    deadline = time.monotonic() + 5
-    while not registration_socket.closed and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert registration_socket.closed
+    until(lambda: registration_socket.closed, "the end of its channel")
     assert ("out-1", 0) not in widget._sockets
 
 

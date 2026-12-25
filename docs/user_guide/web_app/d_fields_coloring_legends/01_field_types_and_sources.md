@@ -205,9 +205,9 @@ columns of `obs`, before the headings. A diffusion map you compute adds its comp
 the columns past the new width leave the menu (a view colored by one is
 colored by nothing), and Undo brings them back.
 
-```{figure} ../../../_static/screenshots/analysis/fields-obsm-columns.svg
-:alt: Placeholder for a screenshot of the Continuous obs menu on the Pancreas sample after Palantir: the obs columns, then the headings obsm['X_pca'] and obsm['palantir_fate_probabilities'] with their columns.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/fields-obsm-columns.png
+:alt: The Numeric fields menu open on the Pancreas sample after Palantir, scrolled to its end: the headings obsm['DM_EigenVectors'], obsm['DM_EigenVectors_multiscaled'] and obsm['palantir_fate_probabilities'], each over its columns.
+:width: 502px
 
 Columns of `obsm` in the field menu, one heading an element.
 ```

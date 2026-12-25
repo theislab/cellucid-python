@@ -4,7 +4,7 @@ Cellucid’s notebook integration is intentionally **simple and robust**:
 
 - `show_anndata(...)` shows a notebook **widget** (an anywidget) whose output
   holds the Cellucid **web app**, loaded by the browser from
-  `https://www.cellucid.com`.
+  `https://app.cellucid.com`.
 - The widget connects the app to the kernel through the notebook's **own
   connection** (a Jupyter comm): the viewer reads the dataset's bytes from the
   kernel over it, and opens **one channel** on it, on which both directions
@@ -96,7 +96,7 @@ viewer = show_anndata(
 Cellucid:
 1. Checks the dataset and the launch choices (an in-memory AnnData is served
    in priority order, made from it as the viewer reads it).
-2. Shows a widget whose output frames `https://www.cellucid.com/?viewer=embedded`.
+2. Shows a widget whose output frames `https://app.cellucid.com/?viewer=embedded`.
    The page asks the widget for the viewer's id and token and a private
    channel (a `MessagePort`); the address carries no credentials.
 
@@ -155,7 +155,7 @@ do instead; actions (`push()`, `color_by()`, …) never wait. See {doc}`03_suppo
 - Callbacks run on the viewer channel's thread, not the notebook's: be careful
   with thread-safety when they touch shared objects such as your `adata`.
 - Restricted networks: the browser must load the app from `web_source_url`
-  (`https://www.cellucid.com` by default); the output says when it cannot.
+  (`https://app.cellucid.com` by default); the output says when it cannot.
 
 ## Troubleshooting (jump table)
 

@@ -75,7 +75,7 @@ Each analysis says what it draws: `figureOf(result)` in `form-based-analysis.js`
 plot options), `genes-panel-ui.js` (none when no gene passes the filters) and `detailed-analysis-ui.js` (the committed view's
 drawing). The preview and the expanded view draw through it, and `figure(size)` on a shown analysis answers it. Every
 plot type says what one of its marks stands for (`marks: 'cells' | 'groups'` on its definition, `marksOf`), and every
-Compute diagnostic does beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`); the agents' data guard reads
+Compute diagnostic does in `app/compute/diagnostic-marks.js` (`DIAGNOSTIC_MARKS`); the agents' data guard reads
 it. Every heatmap draws with Plotly's SVG `heatmap` (the WebGL probe that chose `heatmapgl` is gone). The plot types are
 one list, `app/analysis/plots/types/index.js` (`PLOT_TYPES`, in the order the panel offers them, which is the order they
 register and the menus list them): the panel imports it, and a picture loads it on demand (`plot-picture.js`
@@ -160,7 +160,7 @@ a result whose values are here (`already-made`). It declares `opensLinks`: a mak
 the person has not seen in this tab is asked first (`run.js` `openReference`, {ref}`compute-record-reference-mapping`).
 A picture of a diagnostic whose values are not here says to call it (`not-made`). `analysis.export` gains `format:
 csv | png | svg` and the diagnostic target: an image is made by the buttons' own road (`plot-file.js`) under the name
-they give it (`plot-panel.js` `fileName()`, `diagnostics.js` `diagnosticFileName`); a diagnostic's CSV is
+they give it (`plot-panel.js` `fileName()`, `diagnostic-marks.js` `diagnosticFileName`); a diagnostic's CSV is
 its table (`tableCsv`).
 
 #### Figures in the chat
@@ -274,7 +274,7 @@ Never in CI or a test (it spends the owner's keys).
 | 2026-12-22 | A plot's file is drawn from its drawing at a printed size, by the button and the agent alike, with one size for the page | A panel is placed at its size with its text at 5 to 7 pt; one road cannot give two files of one plot | Scaling the window's plot (its labels stand where the window had room); a size for each analysis (a figure's panels are sized on the figure page) |
 | 2026-12-23 | A plot's file has 7/12 pt a CSS px: its largest text prints at 7 pt and its smallest at 5.25 | Nature takes 5 to 7 pt. At a CSS px of 1/96 inch, titles printed at 9 pt and a heatmap's genes at 4.5; one scale brings every plot type within the range and leaves each more room for its marks and names | A size for each kind of text on paper (a second set of numbers in every plot type); the page's px as they are |
 | 2026-12-07 | The panel's downloads take their image through `imageOf` | A picture and a download of one drawing at one size are the same bytes | `Plotly.downloadImage` beside `toImage` |
-| 2026-12-07 | A diagnostic's `marks` lives beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`) | One builder draws one id that several methods declare; the drift test holds each builder's marks to what it draws | The method's `diagnostics` entry (copies to check) |
+| 2026-12-07, its place 2026-12-24 | A diagnostic's `marks` is said once an id (`DIAGNOSTIC_MARKS`, `app/compute/diagnostic-marks.js`), apart from its builder | One builder draws one id that several methods declare; the drift test holds each diagnostic's marks to what its builder draws. The agents' data guard and Compute's actions read the marks as the page starts, and the builders bring the analyses' operations with them (186 KB), which the first view does not need | The method's `diagnostics` entry (copies to check); the marks in the builders' module |
 | 2026-12-07 | Pictures in the page's theme; no `theme` option | Every plot type reads its colours from the root's CSS; a picture in another theme needs the theme threaded through the factory and every type, and a global override reaches a preview redrawn meanwhile | A theme option; always-light exports (a follow-up if asked) |
 | 2026-12-07 | Every heatmap is Plotly's SVG `heatmap` | `heatmapgl` drew no category axis and interpolated cells, so a heatmap PNG without values had no names and differed from run to run in one engine | `heatmapgl` for large matrices |
 | 2026-12-07 | The read is drawn, not photographed; its owners are handed in by `main.js` | A drawing is held by every analysis and result whether shown or not, and off the page it gives the panel's pixels; the reads stay below the interface | A photograph of the open window |
@@ -379,7 +379,7 @@ already gives the draw and the image separate tasks.
 - **Reading the shown window's graph** for a picture: a second path, and `toImage` draws a copy anyway.
 - **Serialising the drawn host** (`Plotly.Snapshot.toSVG`) instead of `toImage`'s copy: half the picture's main-thread
   time, but each draw keeps its long task and the picture would differ from the panel's PNG.
-- **A `diagnosticMarks(id)` function** beside `DIAGNOSTIC_BUILDERS`: a second way to read one value.
+- **A `diagnosticMarks(id)` function** beside `DIAGNOSTIC_MARKS`: a second way to read one value.
 - **A hand list of plotted analyses** with a browser drift test: the UIs say it themselves.
 - **Warming Plotly at idle** with small figures of each trace type: the first of them holds 56 ms in WebKit itself; it
   moves the first draw's cost, it does not divide it.
@@ -429,7 +429,7 @@ already gives the draw and the image separate tasks.
 
 | What | Code | Tests |
 | --- | --- | --- |
-| The picture engine, marks | `app/analysis/plots/plot-picture.js` (`pictureOfDrawing`, `marksOf`), `plotly-loader.js` (`imageOf`), `plot-file.js` (`plotFileOf`), `plot-view.js`, `shared/plot-file-size.js`, each analysis's `figureOf` (`app/analysis/ui/analysis-types/base/form-based-analysis.js`), `app/compute/diagnostics.js` (`DIAGNOSTIC_BUILDERS`) | `plot-marks-contract`, `compute-diagnostics-contract`, `plot-panel-contract`, `analysis-picture.spec` |
+| The picture engine, marks | `app/analysis/plots/plot-picture.js` (`pictureOfDrawing`, `marksOf`), `plotly-loader.js` (`imageOf`), `plot-file.js` (`plotFileOf`), `plot-view.js`, `shared/plot-file-size.js`, each analysis's `figureOf` (`app/analysis/ui/analysis-types/base/form-based-analysis.js`), `app/compute/diagnostic-marks.js` (`DIAGNOSTIC_MARKS`) | `plot-marks-contract`, `compute-diagnostics-contract`, `plot-panel-contract`, `analysis-picture.spec` |
 | Plots at Suo's size | `plots/plotly-density-bins.js` (`scatterDensitySteps`), `plots/types/scatterplot.js`, `shared/category-counts.js`, `plots/plot-factory.js` (`countCategoriesBeforeDraw`, `settleMargins`, `render`), `plots/point-layer.js`, `plots/types/dotplot.js` | `analysis-scatter-density-identity.spec`, `analysis-point-layer-identity.spec`, `analysis-dotplot.spec`, `analysis-plot-tick-anchor.spec`, `analysis-picture.spec` |
 | The reads | `app/reads/pictures.js`, `app/actions/definitions/reads.js` (`analysis.picture`), `app/actions/definitions/analysis.js` (`analysis.export`, `COMPUTED_RESULT`), `app/actions/definitions/compute.js` (`compute.make`), `app/compute/actions.js`, `app/compute/computed-data.js` (`make`), `app/main.js` (the owners handed in) | `analysis-picture-contract`, `analysis-picture.spec`, `compute-history-contract`, `agent-data-guard` |
 | The data guard | `app/agent/bridge/data-guard.js` (`SAID_FOR_THE_READER`, `SHAPED_INPUTS`), `app/agent/bridge/tool-call.js` (`toolResultOf`) | `agent-data-guard` |

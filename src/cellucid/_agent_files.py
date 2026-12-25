@@ -30,10 +30,11 @@ there is asked of the person as any other path is.
 none (:meth:`AgentFiles.results_beside`): a folder beside it, named in the
 same question, so the person is asked once.
 
-**A file never takes another's place.** The page's files arrive under names of
-the browser's own and are given theirs here, with a number where one is taken
-(:meth:`AgentFiles.place`): neither the dataset's file nor an earlier result
-can be written over.
+**A file never takes another's place,** and only whole ones are in the results
+folder: the page's files arrive in the browser's own folder, under names of its
+own, and are written here under theirs, with a number where one is taken
+(:meth:`AgentFiles.place`). Neither the dataset's file nor an earlier result can
+be written over.
 """
 
 from __future__ import annotations
@@ -44,11 +45,11 @@ import re
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ._refusal import CodedError
-from ._whole_file import make_folder, placed
+from ._whole_file import make_folder
 
 __all__ = ["AgentFiles", "AgentFilesError", "folder_worked_in", "usual_folders"]
 
@@ -56,7 +57,7 @@ __all__ = ["AgentFiles", "AgentFilesError", "folder_worked_in", "usual_folders"]
 RESULTS_NAME = "cellucid-results"
 
 #: How the person lets Cellucid use another folder, where nobody knows the app: ``{agent}`` is its name.
-ADD_A_FOLDER = "open {agent} in the folder that holds it, or add that folder where {agent} keeps its MCP servers (cellucid mcp --folder PATH)"
+ADD_A_FOLDER = "open {agent} in the folder that holds it, or add that folder where {agent} keeps its MCP servers (\"cellucid mcp --folder PATH\")"
 
 #: The same in an app whose own settings hold the folders.
 ADD_A_FOLDER_IN = {
@@ -85,6 +86,9 @@ class AgentFilesError(CodedError, RuntimeError):
     reads, and ``code`` (``"agent-path-missing"``, ``"agent-path-several"``,
     ``"agent-path-folder"``, ``"agent-results-none"``)."""
 
+
+#: How much of a file is held at once as it is written anew.
+_PART_BYTES = 2**20
 
 #: How a DOI begins, which has a slash and is no path.
 _DOI = re.compile(r"(doi:\s*)?10\.\d{4,}/", re.IGNORECASE)
@@ -380,9 +384,26 @@ class AgentFiles:
         make_folder(folder)
         return folder
 
+    def write(self, name: str, parts: Iterable[bytes]) -> Path:
+        """Write a file into the results folder under its ``name``, or the name
+        with the first number that is free: ``x (2).csv``."""
+        # Read with the first file written: a server starts without.
+        from ._saved_file import SavedFile
+
+        file = SavedFile(self.make_results())
+        file.write(name, parts)
+        assert file.saved is not None
+        self.written.append(file.saved)
+        return file.saved
+
     def place(self, arrived: Path, name: str) -> Path:
-        """Give the file ``arrived``, in the results folder, its ``name``
-        there, or the name with the first number that is free: ``x (2).csv``."""
-        place = placed(arrived, name)
-        self.written.append(place)
-        return place
+        """:meth:`write` what the file ``arrived`` holds, and let that one go.
+        It is written anew, not moved: a file moved from another folder keeps
+        that folder's readers, and cannot be moved while another program has
+        it open on Windows, where it then goes with its folder."""
+        try:
+            with arrived.open("rb") as held:
+                return self.write(name, iter(lambda: held.read(_PART_BYTES), b""))
+        finally:
+            with contextlib.suppress(OSError):
+                arrived.unlink()

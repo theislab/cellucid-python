@@ -125,7 +125,7 @@ all; it is not the address you type. See
 
 By default, the server serves the web app too, from a copy it keeps:
 
-- the first start downloads what the app needs from `https://www.cellucid.com`
+- the first start downloads what the app needs from `https://app.cellucid.com`
   (about 7 MB, compressed);
 - a later start asks whether that is still the newest, and fetches only the
   files a new release changed;
@@ -135,7 +135,7 @@ By default, the server serves the web app too, from a copy it keeps:
   declares (SHA-256).
 
 This keeps the viewer UI and dataset API on the same origin, which avoids mixed content and cross-origin problems.
-The page starts as www.cellucid.com does: from the app's page bundle
+The page starts as app.cellucid.com does: from the app's page bundle
 (`assets/page/`, a few dozen files asked for at once) with each worker from its
 own bundle, and with the app's code cache (a service worker) registered at the
 viewer's own address. A server serves the app it started with until it stops.
@@ -211,8 +211,8 @@ only for a format the browser alone reads (an R object, a MatrixMarket folder).
 plus `host`, `port`, and `runtime`: what opened the viewer (`cellucid-serve`
 for `cellucid serve`, `python` for `serve_anndata()` or an `AnnDataViewer` in
 a script, `jupyter` in a notebook kernel, `cellucid-replay` for a replay,
-`cellucid-mcp` for `cellucid mcp --open`), which every sentence of the viewer names ("the cellucid serve
-command stopped this viewer").
+`cellucid-mcp` for `cellucid mcp --open`), which every sentence of the viewer names ('the "cellucid serve"
+command stopped this viewer').
 
 ### Example: what datasets are visible?
 

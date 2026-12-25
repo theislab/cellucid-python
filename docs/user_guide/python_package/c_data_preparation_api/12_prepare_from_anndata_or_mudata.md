@@ -36,7 +36,7 @@ cellucid.prepare("pbmc_cellucid.h5ad", format="h5ad", data=adata,
 Colors that cannot color the column written (not a list of text, fewer
 colors than its categories, a color that is not hex, a column not written as
 a categorical) are left out, and a note says why (each note `prepare()`
-logs has a reason code shared with cellucid-r: {doc}`../g_api_reference_coverage/api/prepare`). The other matrices (layers not named in `layers=`, {ref}`layers-prepare`; `raw` or `X`), other
+logs has a reason code shared with `cellucid-r`: {doc}`../g_api_reference_coverage/api/prepare`). The other matrices (layers not named in `layers=`, {ref}`layers-prepare`; `raw` or `X`), other
 `obsp` matrices, `obsm` tables and the rest of `uns` are not written: a Cellucid-ready AnnData holds `X` alone
 ({doc}`09_cellucid_ready_anndata_specification`). A file `prepare()` wrote
 before carries its own `uns['cellucid']`, so preparing it again needs no

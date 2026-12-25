@@ -116,9 +116,10 @@ The high-level startup flow is:
 5) The app decides what to load first — it resolves the startup selection
    (source, dataset id, load method) but loads nothing yet:
    - URL params (`?remote=…`, `?data=gh:…`, `?dataset=…`) name the dataset.
-   - An address that names none shows the start window
-     (`ui/onboarding/start-window.js`, over the empty viewer) and selects no
-     dataset; no sample opens by itself.
+   - An address that names none opens the last dataset of this browser where that
+     needs no click (`library/last-dataset.js`); else the empty viewer stands,
+     with its ways to open data (`ui/onboarding/start.js`, `start-ways.js`). No
+     sample opens by itself.
    - A viewer page a host program opened (`?viewer=true&viewerId=…&viewerToken=…`,
      Python `show_anndata()` or R `cellucid_view()`) registers the `jupyter`
      data source and selects the dataset its server serves.
@@ -380,7 +381,7 @@ If you are reporting an issue (even as a non-developer), include:
 
 1) **Environment**
    - Browser + OS
-   - Hosted (`https://www.cellucid.com`) vs local app (`http://localhost:4173`, `npm run serve`) vs a Python/R viewer (notebook or browser tab)
+   - Hosted (`https://app.cellucid.com`) vs local app (`http://localhost:4173`, `npm run serve`) vs a Python/R viewer (notebook or browser tab)
 
 2) **Dataset identity**
    - dataset id (and where it came from: local-user folder, remote server, GitHub repo/path)

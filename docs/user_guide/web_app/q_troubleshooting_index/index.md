@@ -82,7 +82,7 @@ opened via `file://`): see {doc}`../p_developer_docs/02_local_development_setup`
 If JavaScript is disabled the card reads **Cellucid needs JavaScript**.
 
 A browser that keeps nothing for the site (site data or cookies blocked, some
-private windows) runs Cellucid all the same: it says once, after the start window,
+private windows) runs Cellucid all the same: it says once
 **Nothing is kept**, and settings, histories and stored datasets last until
 the page closes.
 
@@ -233,7 +233,7 @@ in curly braces, that is a bug — please report it with
 
 These messages name what opened the viewer, as its server says
 (`/_cellucid/info`, `runtime`): “the notebook” (a Python notebook kernel),
-“the Python session” (a script or session), “the cellucid serve command”,
+“the Python session” (a script or session), “the "cellucid serve" command”,
 “the AI app's Cellucid” (`cellucid mcp`), “the R session” (`cellucid_view()`,
 `cellucid_serve()`) or “the AI app's cellucid_mcp() server” (R's
 `cellucid_mcp(open = …)`). Below, *the notebook* stands for whichever it is.

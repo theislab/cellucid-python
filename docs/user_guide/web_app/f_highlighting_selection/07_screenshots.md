@@ -33,7 +33,7 @@ while the page is empty.
 ## One lasso, start to finish
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/01-draw-lasso.png
-:alt: The 2D planar Pancreas embedding mid-lasso: Alt is held, the pointer is pressed at the end of a dotted path drawn most of the way round the upper part of the left lobe, and the cells the path already encloses are drawn in the highlight color while the panel shows no step yet.
+:alt: The 2D planar Pancreas embedding mid-lasso: Alt is held, the pointer is pressed at the end of a dotted path drawn most of the way round the upper part of the left lobe, and the cells the path already encloses are drawn in the highlight color and the others pale, while the panel shows no step yet.
 :width: 1440px
 
 **Step 1 — draw.** `Alt` is held and the button is down. The enclosed cells are
@@ -73,7 +73,7 @@ cells stay members.
 ## Same category, Within radius and Neighbors
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/select-category-by-click.png
-:alt: Annotation selection after Alt+click on a cell of the green Beta arm: all 591 Beta cells are drawn in the highlight color, a tooltip by the pointer names Beta, 591 cells and cell_type, and the panel reads Step 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above the Confirm, undo, redo and Cancel controls.
+:alt: The Same category tool after Alt+click on a cell of the green Beta arm: all 591 Beta cells are drawn in the highlight color, a tooltip by the pointer names Beta, 591 cells and cell_type, and the panel reads Step 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above the Confirm, undo, redo and Cancel controls.
 :width: 1440px
 
 **Same category.** One `Alt+click` on one cell selected all 591 visible cells
@@ -83,7 +83,7 @@ because intersecting one category with another is almost always empty.
 ```
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/drag-proximity-radius.png
-:alt: Proximity drag mid-gesture on the 2D embedding: a dashed circle centered on a dot at the seed cell in the left lobe, the cells inside it drawn in the highlight color, and the pointer pressed inside the circle, below and to the right of the seed.
+:alt: The Within radius tool mid-drag on the 2D embedding: a dashed circle centered on a dot at the seed cell in the left lobe, the cells inside it drawn in the highlight color, and the pointer pressed inside the circle, below and to the right of the seed.
 :width: 1440px
 
 **Within radius.** The dashed circle is the radius in *embedding* space, not
@@ -93,7 +93,7 @@ panel shows no step yet.
 ```
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/drag-knn-degree.png
-:alt: KNN drag mid-gesture from the same seed cell, dragged upward by the same distance: a small dashed circle labeled 3° around the seed, and the highlighted cells spreading through the left lobe along the neighbor graph rather than filling a disc, with the pointer pressed above the seed.
+:alt: The Neighbors tool mid-drag from the same seed cell, dragged upward by the same distance: a small dashed circle labeled 3° around the seed, and the highlighted cells spreading through the left lobe along the neighbor graph rather than filling a disc, with the pointer pressed above the seed.
 :width: 1440px
 
 **Neighbors.** The same first cell and the same drag distance as the picture
@@ -127,7 +127,7 @@ filtering out is not highlighted there. See
 ## What the app says when a gesture fails
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-missed-click-notice.png
-:alt: A proximity Alt+click on empty space: the pointer is pressed above the embedding where no cell is drawn, and the ringed line in the Highlighting panel, under the tool buttons, reads "That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked."
+:alt: An Alt+click of the Within radius tool on empty space: the pointer is pressed above the embedding where no cell is drawn, and the ringed line in the Highlighting panel, under the tool buttons, reads "That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked."
 :width: 1440px
 
 A click that hits nothing says so, in one line, under the **Tool**

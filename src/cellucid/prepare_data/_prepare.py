@@ -153,7 +153,7 @@ _FORMATS: dict[str, tuple[str, str]] = {
 _FORMAT_CHOICES = (
     'format must be "h5ad", "zarr", "zarr.zip" or "h5mu":\n'
     '  "h5ad"      one .h5ad file: for single-file hosts (Zenodo, Figshare, Hugging Face, '
-    "S3, a lab server), local files, cellucid serve and Jupyter.\n"
+    "S3, a lab server), local files, \"cellucid serve\" and Jupyter.\n"
     '  "zarr"      a .zarr folder of small files: for GitHub (no file over 100 MB, no LFS).\n'
     '  "zarr.zip"  the Zarr store in one .zarr.zip file: wherever an .h5ad goes.\n'
     '  "h5mu"      one .h5mu file, for a MuData (data=mdata): wherever an .h5ad goes.'

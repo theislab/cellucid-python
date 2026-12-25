@@ -115,7 +115,7 @@ viewer.highlight_cells([0, 2], label="Two cells")
 
 `show_anndata(...)`:
 - shows a notebook widget whose output holds the Cellucid web app, which the
-  browser loads from `https://www.cellucid.com`,
+  browser loads from `https://app.cellucid.com`,
 - hands the data to the viewer through the notebook's own connection; the
   viewer reads it itself, with range requests (an in-memory AnnData as a
   store in priority order made as the viewer reads it, so a subsample reads
@@ -396,7 +396,7 @@ cellucid.stop_all()
   viewer needs an SSH tunnel or proxy (see
   {doc}`03_compatibility_matrix_must_be_explicit`).
 - **Viewer-source access**: the browser loads the app from
-  `https://www.cellucid.com` (a browser-tab server downloads and verifies it
+  `https://app.cellucid.com` (a browser-tab server downloads and verifies it
   at startup; see {doc}`../installation`).
 
 ## Troubleshooting (quick start)
@@ -408,7 +408,7 @@ Organize by symptom. Each entry points to the most likely root causes.
 **Likely causes**
 - The notebook front end does not show widgets (`anywidget` missing where the
   notebook server runs); the output then says so.
-- The browser cannot load the app from `https://www.cellucid.com`; the output
+- The browser cannot load the app from `https://app.cellucid.com`; the output
   says it did not load.
 
 **How to confirm**
@@ -419,7 +419,7 @@ Organize by symptom. Each entry points to the most likely root causes.
 
 **Fix**
 - `pip install anywidget` where the notebook server runs, and reload the page.
-- Allow `https://www.cellucid.com`, or host a copy and pass `web_source_url=`.
+- Allow `https://app.cellucid.com`, or host a copy and pass `web_source_url=`.
 
 ---
 

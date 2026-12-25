@@ -14,7 +14,7 @@ naming lazy arrays.
 from __future__ import annotations
 
 import json
-import time
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -162,10 +162,20 @@ def test_a_value_that_would_expand_past_a_page_is_refused_before_it_is_expanded(
         _put_json_chunk(manifest, chunks, "values/eager/0", values)
 
     path = _rewrite(_write(tmp_path / "a.cellucid-session"), bomb, tmp_path / "bomb.cellucid-session")
-    started = time.perf_counter()
-    message = _refused(path)
-    # 2^23 copies of 1000 characters: counted, never made.
-    assert time.perf_counter() - started < 10
+    calls = 0
+
+    def counted(_frame: object, event: str, _what: object) -> None:
+        nonlocal calls
+        calls += event == "call"
+
+    before = sys.getprofile()
+    sys.setprofile(counted)
+    try:
+        message = _refused(path)
+    finally:
+        sys.setprofile(before)
+    # 2^23 copies of 1000 characters: each part's length is taken once, no copy is made or walked.
+    assert calls < 100_000
     assert "A stored value expands to" in message
     assert f"more than a page can hold ({MAX_VALUE_TEXT})" in message
     assert MAX_VALUE_TEXT == 2**29 - 24

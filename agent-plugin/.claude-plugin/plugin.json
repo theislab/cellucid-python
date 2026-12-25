@@ -1,7 +1,7 @@
 {
   "name": "cellucid",
   "displayName": "Cellucid",
-  "version": "0.9.9",
+  "version": "0.9.10",
   "description": "Analyze a single-cell file on your computer with Cellucid: from counts to clusters, cell types, figures, tables and a methods text. No API key, no window.",
   "author": {
     "name": "Helmholtz Munich",

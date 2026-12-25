@@ -135,7 +135,11 @@ open) is {ref}`compute-record-trajectory-page`'s.
   variable genes alone takes no row down ({doc}`../37_decisions_analysis`).
 - **The Computed list draws a row anew only when its own facts change**
   (`rowDrawnFrom`: its id, name, state, cells, keys, stale reasons and what
-  was computed from it); another row keeps its node and its open details. A
+  was computed from it); another row keeps its node and its open details. That
+  it is of other cells than are shown, and that it goes with the visit, is
+  written in place (`say`): the first changes with every step of a filter, the
+  second when the browser's storage answers, which is no act of the person who
+  has the row's plot expanded or a name in it half typed. A
   diagnostic's draws go one at a time (`diagnosticDraws`): a newer pick stops
   the read under way (superseded) and closing the details stops the last
   (closed), through the signal `compute.diagnostic` takes to the reader and the
@@ -648,5 +652,5 @@ characters on each surface.
 | While a run is under way | | browser `compute-never-blocking.spec`; the control walk (`tests/browser/helpers/control-walk.mjs`) |
 | The form's controls | `app/analysis/ui/components/render-options-form.js`, `option-schema.js` | `analysis-options-schema-contract`, browser `compute-option-kinds.spec` |
 | The row, the lists, the line | `app/compute/ui/family-row.js`, `app/compute/candidates.js`, `app/compute/price.js` | `compute-run-contract`, browser `compute-rows.spec` |
-| Diagnostics | `app/compute/diagnostics.js` (`diagnosticOf`, `DIAGNOSTIC_BUILDERS`, `rankedGenes`), `app/compute/ui/computed-list.js`, `app/analysis/ui/components/plot-panel.js`, `app/analysis/ui/components/modal.js` (`offerPanes`), `app/analysis/plots/point-layer.js`, `point-layout.js` (`scatterExtent`, `plotlyScaleColor`, `hoverIndex`), `point-raster-worker.js` | `compute-diagnostics-contract` (every diagnostic of every recipe and flavour from reads that answer only what is declared), `plot-panel-contract`, `plot-types-contract` (each plot type with no drawing option against the figures `main`'s plot types drew, `tests/fixtures/plot-figures.json`), `plotly-point-layer-contract`, browser `compute-rows.spec`, `compute-never-blocking.spec` (opening, a metric and a landing beside the open details hold no task over 50 ms at Suo) |
+| Diagnostics | `app/compute/diagnostics.js` (`diagnosticOf`, `DIAGNOSTIC_BUILDERS`, `rankedGenes`), `app/compute/diagnostic-marks.js` (`diagnosticsOf`, `DIAGNOSTIC_MARKS`), `app/compute/ui/computed-list.js`, `app/analysis/ui/components/plot-panel.js`, `app/analysis/ui/components/modal.js` (`offerPanes`), `app/analysis/plots/point-layer.js`, `point-layout.js` (`scatterExtent`, `plotlyScaleColor`, `hoverIndex`), `point-raster-worker.js` | `compute-diagnostics-contract` (every diagnostic of every recipe and flavour from reads that answer only what is declared), `plot-panel-contract`, `plot-types-contract` (each plot type with no drawing option against the figures `main`'s plot types drew, `tests/fixtures/plot-figures.json`), `plotly-point-layer-contract`, browser `compute-rows.spec`, `compute-never-blocking.spec` (opening, a metric and a landing beside the open details hold no task over 50 ms at Suo) |
 | The agents | `app/agent/bridge/data-guard.js` (`SINGLE_CELL_STATISTICS`, `stepAsSent`, `SAID_FOR_THE_READER`), `app/history/describe.js` (`historyAsSent`), `app/agent/bridge/mcp-tools.js`, `app/agent/instructions.js` | `compute-tools-budget`, `agent-data-guard` (every history read, the search, the diff, the methods text, the report and a replay's report send none of the withheld numbers under the switch and hold them with it off), browser `expression-values.spec` (a median target read through the tool call), `compute-rows.spec` |

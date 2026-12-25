@@ -63,7 +63,7 @@ Privacy/security and telemetry live in a separate user-facing section:
 This developer section links to it, but does not replace it.
 
 Two things there that contributors get wrong often enough to flag here:
-the app **does** ship Google Analytics, gated on `www.cellucid.com` outside any
+the app **does** ship Google Analytics, gated on `app.cellucid.com` outside any
 frame and inert everywhere else; and two of the browser caches persist **dataset-derived**
 content, not preferences. If you add persistence or egress, that page has to
 change in the same commit.

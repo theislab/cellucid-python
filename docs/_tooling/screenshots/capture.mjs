@@ -561,9 +561,8 @@ function anchorPoint(rect, at, dx, dy) {
 }
 
 /**
- * Wait until startup is done: a page opened by a link has no window over it.
- * An ordinary visit begins with the start's window, which stays: it is the
- * subject.
+ * Wait until startup is done. An ordinary visit begins with the empty viewer,
+ * whose ways to open data are the subject.
  *
  * @param {import('@playwright/test').Page} page
  * @param {{ordinaryVisit?: boolean}} [options]
@@ -574,7 +573,7 @@ async function settleStartup(page, { ordinaryVisit = false } = {}) {
     undefined,
     { timeout: 120_000 }
   );
-  if (ordinaryVisit) await page.locator('#welcome-modal[open]').waitFor({ state: 'visible' });
+  if (ordinaryVisit) await page.locator('.opening-overlay[data-state="empty"] .start-ways').waitFor({ state: 'visible' });
 }
 
 async function applyStep(page, step) {
@@ -1191,6 +1190,29 @@ function formatOf(scenario) {
   throw new Error(`${scenario.id}: unknown format "${format}"; expected png or webp.`);
 }
 
+/**
+ * A browser that has opened Cellucid before, whose sidebar opens at its top,
+ * with the logo and Session (`ui/core/sidebar-layout.js`). A first visit
+ * opens it at Coloring & filtering, part of the sidebar scrolled away, which
+ * only a picture of a first visit (`ordinaryVisit`) shows.
+ */
+function installEarlierVisit() {
+  localStorage.setItem('cellucid:opened-before', '1');
+}
+
+/**
+ * The address the page the application's server gives names for its samples.
+ *
+ * @param {string} appOrigin
+ * @returns {Promise<string>}
+ */
+async function sampleCatalogOf(appOrigin) {
+  const page = await (await fetch(new URL('/index.html', appOrigin))).text();
+  const named = /<meta name="cellucid-sample-catalog" content="([^"]+)"/.exec(page);
+  if (named === null) throw new Error('index.html names no sample catalog.');
+  return named[1];
+}
+
 async function captureScenario(browser, scenario, urls) {
   // A fresh context per scenario, not a fresh page. The application persists
   // theme, sidebar geometry and onboarding state, so a shared context makes the
@@ -1212,6 +1234,7 @@ async function captureScenario(browser, scenario, urls) {
   await context.addInitScript(installSeededRandom, RANDOM_SEED);
   await context.addInitScript(installHoldableClock);
   await context.addInitScript(installEveryCellDrawn);
+  if (scenario.ordinaryVisit !== true) await context.addInitScript(installEarlierVisit);
   // A scenario whose image prints the time of day (a history step's
   // details, "Kept in this browser from …") pins the page's clock, or the
   // same scenario produces a different image every minute. Only `Date` is
@@ -1276,7 +1299,7 @@ async function captureScenario(browser, scenario, urls) {
       url = new URL(await scenario.entry(urls));
     } else if (scenario.ordinaryVisit === true) {
       // The site as a person opens it, its samples answered by this run's catalog.
-      const site = 'https://theislab.github.io/cellucid-datasets/anndata/';
+      const site = await sampleCatalogOf(urls.appOrigin);
       await context.route(address => address.href.startsWith(site), async route => {
         const response = await route.fetch({ url: route.request().url().replace(site, `${urls.catalogOrigin}/`) });
         await route.fulfill({ response });
@@ -1681,7 +1704,7 @@ async function shootAll({ browser, ports, catalogServer, selected, flags, checki
   {
     process.stdout.write(
       `app ${ports.origin}  catalog ${catalogServer.origin}  ` +
-        `chromium ${browser.version()}  cellucid ${cellucidVersion}\n\n`
+        `chromium ${browser.version()}  Cellucid ${cellucidVersion}\n\n`
     );
     if (uncommitted.length > 0) {
       // Reached by `--out` and `check` only (`--emit` was refused in `main`).

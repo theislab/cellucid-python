@@ -113,7 +113,7 @@ Before. Scenario `filtering-window-all-visible`.
 ```
 
 ```{figure} ../../../_static/screenshots/filtering/window-clusters-three-hidden.png
-:alt: The same window after unchecking Ductal, Ngn3 high EP and Ngn3 low EP: those points are absent from the canvas, their legend rows are unchecked and read 0 of their cell counts, and the Filters block reads Showing 1,876 of 3,696 cells above one clusters row.
+:alt: The same window after unchecking Ductal, Ngn3 high EP and Ngn3 low EP: those points are absent from the canvas, their legend rows are unchecked, the row under the pointer reads 0 / 916 cells, and the Filters block reads Showing 1,876 of 3,696 cells above one clusters row.
 :width: 1440px
 
 After. The hidden cells are **not drawn faintly** — they are not drawn at all.
@@ -128,7 +128,7 @@ Outlier filter off. Scenario `filtering-window-outlier-100`.
 ```
 
 ```{figure} ../../../_static/screenshots/filtering/window-outlier-95-applied.png
-:alt: The same window with the Outlier filter at 95 percent: fewer scattered cells between the clusters, every legend count reduced, and the Filters block reading Showing 3,506 of 3,696 cells, its clusters: outlier ≤ 95% row cut off at the bottom edge.
+:alt: The same window with the Outlier filter at 95 percent: fewer scattered cells between the clusters, and the Filters block reading Showing 3,506 of 3,696 cells above one clusters: outlier ≤ 95% row.
 :width: 1440px
 
 Outlier filter at 95%. Scenario `filtering-window-outlier-95`.
@@ -143,7 +143,7 @@ A numeric range on a numeric field. Scenario
 ```
 
 ```{figure} ../../../_static/screenshots/filtering/window-zero-visible-cells.png
-:alt: The whole window with a completely empty canvas after pressing Hide all in the clusters legend: every row unchecked and reading 0 of its count, and the Filters block reading Showing 0 of 3,696 cells above one clusters hiding row.
+:alt: The whole window with a completely empty canvas after pressing Hide all in the clusters legend: every row unchecked, and the Filters block reading Showing 0 of 3,696 cells above one clusters hiding row.
 :width: 1440px
 
 Everything filtered out. This is a filter state, not a crash. Scenario

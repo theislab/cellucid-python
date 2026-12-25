@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from _refusals import refused
@@ -20,6 +23,7 @@ from cellucid._agent_files import (
     usual_folders,
 )
 from cellucid._agent_search import Found, look_for
+from cellucid._owners import owner_tag
 from cellucid._whole_file import WriteError
 
 
@@ -332,11 +336,16 @@ def test_results_go_beside_each_other_and_never_over_a_file(tmp_path: Path) -> N
     folder = files.make_results()
     (folder / "source.zarr.zip").write_text("the person's")
 
+    browsers = tmp_path / "browser"
+    browsers.mkdir(mode=0o700)
+
     def arrive(name: str, text: str) -> str:
-        arrived = folder / "4c2f"
+        arrived = browsers / "4c2f"
         arrived.write_text(text)
         arrived.chmod(0o600)
-        return files.place(arrived, name).name
+        placed = files.place(arrived, name).name
+        assert not arrived.exists(), "its space is given back"
+        return placed
 
     assert [arrive("source.zarr.zip", "1"), arrive("source.zarr.zip", "2"), arrive("PBMC 3.1 markers.csv", "3"), arrive("notes", "4"), arrive("notes", "5")] == [
         "source (2).zarr.zip", "source (3).zarr.zip", "PBMC 3.1 markers.csv", "notes", "notes (2)",
@@ -348,6 +357,34 @@ def test_results_go_beside_each_other_and_never_over_a_file(tmp_path: Path) -> N
         plain = folder / "plain"
         plain.touch()
         assert stat.S_IMODE(files.written[0].stat().st_mode) == stat.S_IMODE(plain.stat().st_mode), "read by whom any new file is"
+
+
+@pytest.mark.core
+def test_a_file_the_browser_or_another_program_still_holds_is_a_result_all_the_same(tmp_path: Path) -> None:
+    files, folder = AgentFiles([]), tmp_path / "results"
+    files.choose_results(folder)
+    (tmp_path / "browser").mkdir()
+    arrived = tmp_path / "browser" / "4c2f"
+    arrived.write_text("whole")
+    # A name as long as a disk takes (Windows counts its folders too), and what a killed process was writing.
+    name = f"{'x' * (251 if os.name == 'posix' else 50)}.csv"
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+    (folder / f".cellucid.{owner_tag().rpartition('.')[0]}.{ended.pid}.1f.partial").touch()
+    (folder / f".cellucid.{owner_tag()}.2e.partial").touch()
+    if sys.platform == "win32":
+        held: Any = arrived.open("rb")
+    else:
+        # What is held can be read and neither moved nor removed, as in a folder that may not be changed.
+        held = contextlib.nullcontext()
+        arrived.parent.chmod(0o500)
+    try:
+        with held:
+            assert files.place(arrived, name).read_text() == "whole"
+            assert arrived.exists() or not CAN_BE_SHUT
+    finally:
+        arrived.parent.chmod(0o700)
+    assert sorted(path.name for path in folder.iterdir()) == sorted([name, f".cellucid.{owner_tag()}.2e.partial"]), "one on its way is left alone"
 
 
 @pytest.mark.core

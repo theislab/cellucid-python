@@ -22,10 +22,10 @@ See:
 ## Does Cellucid upload my data to cellucid.com?
 
 No. In a notebook, the app (loaded by your browser from
-`https://www.cellucid.com`) reads your data from your kernel through the
+`https://app.cellucid.com`) reads your data from your kernel through the
 notebook's own connection. In server mode, your data is served by your local
 Python server and loaded by your browser from that server, and the server
-downloads the **viewer UI assets** from `https://www.cellucid.com` (and caches
+downloads the **viewer UI assets** from `https://app.cellucid.com` (and caches
 them locally). Either way that is UI code, not your dataset.
 
 Security details: {doc}`13_security_privacy_cors_and_networking`.
@@ -34,11 +34,11 @@ Security details: {doc}`13_security_privacy_cors_and_networking`.
 
 Yes, once the web app is on the computer. The first `cellucid serve`,
 `serve_anndata(...)` or `AnnDataViewer(...)` downloads it (about 7 MB); later
-starts serve what is kept when www.cellucid.com cannot be reached, and say so:
+starts serve what is kept when app.cellucid.com cannot be reached, and say so:
 *Could not get the web app from … (…); serving the one kept here (build …).* A
 computer that never has the network takes the folder from one that has
 (`web_cache_dir=`). `show_anndata(...)` needs the browser to
-load the app from `https://www.cellucid.com` (or a copy you host, named with
+load the app from `https://app.cellucid.com` (or a copy you host, named with
 `web_source_url=`).
 
 `cellucid serve ... --no-web-ui` is the explicit data-endpoint-only mode and
@@ -53,7 +53,7 @@ exactly and report an error if it is unavailable. Pass `port=0` or `--port 0`
 to request one operating-system-assigned port. `AnnDataViewer(...)` without
 `port=` takes the next free port instead and prints a note: Google Drive files
 open only on 8765 (community annotation's GitHub sign-in works only on
-www.cellucid.com). A notebook
+app.cellucid.com). A notebook
 widget (`show_anndata(...)`) uses no port.
 
 Always use the printed Viewer URL.

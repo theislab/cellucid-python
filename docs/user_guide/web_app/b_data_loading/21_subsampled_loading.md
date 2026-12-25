@@ -60,7 +60,9 @@ underlined with dots: its tooltip says why.
    cells are open: what the views showed comes back on them behind it (a
    view colored by a gene reads that gene for the new cells, which on a
    large atlas takes a while), and another share can be applied meanwhile:
-   what was not back yet comes back on its cells.
+   what was not back yet comes back on its cells. A share, a method or a seed
+   you set after pressing **Apply** stays as you set it when the cells asked
+   for are open, for the next **Apply**.
    The names you gave to fields and categories, the order of the categories
    and the fields you deleted stay as you left them, and so do the names and
    colors of your highlight pages, which the analyses comparing them and the
@@ -402,8 +404,8 @@ A link can carry the subsample, so everyone who follows it opens the same
 cells:
 
 ```text
-https://www.cellucid.com/?data=cellxgene:9f222629-…&cells=10%&sample=blocks&seed=0
-https://www.cellucid.com/?data=gh:me/atlas&cells=250000&sample=stratified&by=cell_type
+https://app.cellucid.com/?data=cellxgene:9f222629-…&cells=10%&sample=blocks&seed=0
+https://app.cellucid.com/?data=gh:me/atlas&cells=250000&sample=stratified&by=cell_type
 ```
 
 | Parameter | Value |
@@ -503,7 +505,9 @@ the map, with all its categorical fields, and a gene is read for a
   do). The sample of *m* cells is then exactly the Blocks subsample of *m*
   cells at that block size: a gene index kept on an earlier visit counts — a
   later visit opens the blocks it was kept for, whatever the connection
-  measures then — and later visits read genes for more cells within the same
+  measures then, and one that read genes for every open cell is followed by
+  visits that read them for every open cell, from what it kept — and later
+  visits read genes for more cells within the same
   20 seconds (*Kept here* in the Details names what was kept). Coming back
   is never slower than the first visit: the first gene is drawn at once on
   the cells whose index was kept, downloading nothing, and genes for more
@@ -625,6 +629,9 @@ not shown. It applies to every gene read: the coloring, analyses and exports.
   **Cancel** in its notification, keeps what is read. 100% reads every open
   cell; once every open cell's genes are read, the control goes and later
   genes read every open cell.
+- Where the first gene took less time than it is given, genes are then read for
+  more cells by themselves. A share you have chosen or are typing stays
+  meanwhile, and **Read** reads it.
 - **Analyses** run before genes were read for more cells are marked **Out of date**
   ({ref}`genes-on-a-sample-of-the-cells`); a kept view showing a gene takes
   the values read and is drawn from them when you focus it.

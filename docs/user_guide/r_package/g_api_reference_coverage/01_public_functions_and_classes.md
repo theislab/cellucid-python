@@ -204,11 +204,11 @@ the same bit for bit. See also
 ```r
 cellucid_view(data, ..., pane = c("auto", "viewer", "browser", "notebook", "none"), port = 8765L,
               host = "127.0.0.1", allowed_hosts = NULL, serve_web_ui = TRUE,
-              web_cache_dir = NULL, web_source_url = "https://www.cellucid.com",
+              web_cache_dir = NULL, web_source_url = "https://app.cellucid.com",
               cache_bytes = NULL, quiet = FALSE)
 cellucid_serve(data, ..., port = 8765L, host = "127.0.0.1", allowed_hosts = NULL,
                serve_web_ui = TRUE, web_cache_dir = NULL,
-               web_source_url = "https://www.cellucid.com", cache_bytes = NULL,
+               web_source_url = "https://app.cellucid.com", cache_bytes = NULL,
                quiet = FALSE)
 ```
 
@@ -234,7 +234,7 @@ cellucid_gene_set_save(viewer, name = "T cells", genes = c("CD3E", "CD3D"))
 t_cells <- cellucid_subset(object, viewer, "Lasso")
 ```
 
-`cellucid_pull()` writes, with the same names and rules as cellucid-python's
+`cellucid_pull()` writes, with the same names and rules as `cellucid-python`'s
 `pull()` ({doc}`../../python_package/g_api_reference_coverage/api/round_trip`):
 each highlight group as `cellucid_highlight__<page>__<group>` (`TRUE`/`FALSE`),
 each user-defined categorical field (labels, annotations, clusters) as a

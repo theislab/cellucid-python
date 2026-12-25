@@ -3,7 +3,7 @@
 ## In a notebook: none of this applies
 
 A notebook widget (`show_anndata()`, R's `cellucid_view()` in Jupyter) frames
-the app from `https://www.cellucid.com` (or your `web_source_url`) and carries
+the app from `https://app.cellucid.com` (or your `web_source_url`) and carries
 every read and message over the notebook's own connection. The page never
 contacts the kernel's machine, so there is no loopback address, no mixed
 content, no CORS and no `Origin` check for the kernel to make. The one thing
@@ -42,7 +42,7 @@ The Cellucid server includes a small origin allowlist.
 
 As implemented in `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin._get_allowed_origin`), the server may allow:
 - `http(s)://localhost:<port>` and `http(s)://127.0.0.1:<port>`
-- `https://www.cellucid.com` and `https://cellucid.com` (the hosted app's origins, exactly)
+- `https://app.cellucid.com` (the hosted app's origin, exactly)
 
 Everything else is rejected (no `Access-Control-Allow-Origin`).
 

@@ -171,7 +171,7 @@ The History's **⋯ › Save AnnData with this state…** writes a copy of the a
 with every result under scanpy's keys
 ({ref}`history-save-anndata`). To write the same results onto your own
 AnnData, the session shared with **Include** for **Results** and for
-**Intermediates** (the graph is one) is applied by cellucid-python, computing
+**Intermediates** (the graph is one) is applied by `cellucid-python`, computing
 nothing; the figures in the file are read and left alone (a picture changes no
 data). Here the file was saved as `he-workflow4.cellucid-session`. The names are
 those Cellucid gives; where the agent named a result itself, such as

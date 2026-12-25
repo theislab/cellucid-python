@@ -67,7 +67,7 @@ Fast workflow:
 
 ---
 
-## Development setup (cellucid-python)
+## Development setup (`cellucid-python`)
 
 ### Prerequisites
 

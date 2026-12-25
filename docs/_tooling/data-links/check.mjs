@@ -7,13 +7,13 @@
 // that read a few hundred megabytes within minutes: run `--only gdrive` on
 // its own). Those hosts change without telling anyone, so a link is only as
 // good as its last check.
-// This reads every `https://www.cellucid.com/?data=…` link in `docs/`, opens
+// This reads every `https://app.cellucid.com/?data=…` link in `docs/`, opens
 // each one, in turn, in a real browser against the application at `--app`
 // (default: the published site), and prints what it saw: the dataset's name
 // and cell count, how long it took and what the Dataset box says was read,
 // or the message that refused it. It exits non-zero when any link fails.
 //
-//   node check.mjs                                     # against www.cellucid.com
+//   node check.mjs                                     # against app.cellucid.com
 //   node check.mjs --app http://127.0.0.1:4173         # against a local build
 //   node check.mjs --only zenodo                       # links whose ?data= contains it
 //   node check.mjs --link geo:GSE123 --link zenodo:1/a.h5ad  # candidates, before publishing
@@ -32,7 +32,7 @@ const WORKSPACE = path.resolve(DOCS_ROOT, '..', '..');
 const WEB_REPO = process.env.CELLUCID_WEB_ROOT ?? path.join(WORKSPACE, 'cellucid');
 const require = createRequire(pathToFileURL(path.join(WEB_REPO, 'package.json')));
 
-const LINK = /https:\/\/www\.cellucid\.com\/\?data=[^\s)"'<>\]]+/g;
+const LINK = /https:\/\/app\.cellucid\.com\/\?data=[^\s)"'<>\]]+/g;
 const OPEN_TIMEOUT_MS = 240_000;
 
 function argument(name, fallback) {
@@ -101,11 +101,11 @@ async function open(browser, app, link) {
 /** The `?data=` values given with `--link`, as the links a page would publish. */
 function givenLinks() {
   return process.argv.flatMap((value, index) => (process.argv[index - 1] === '--link'
-    ? [[`https://www.cellucid.com/?data=${encodeURIComponent(value)}`, new Set(['(given)'])]]
+    ? [[`https://app.cellucid.com/?data=${encodeURIComponent(value)}`, new Set(['(given)'])]]
     : []));
 }
 
-const app = argument('--app', 'https://www.cellucid.com').replace(/\/$/, '');
+const app = argument('--app', 'https://app.cellucid.com').replace(/\/$/, '');
 const only = argument('--only', null);
 const given = givenLinks();
 const links = (given.length > 0 ? given : [...publishedLinks()])

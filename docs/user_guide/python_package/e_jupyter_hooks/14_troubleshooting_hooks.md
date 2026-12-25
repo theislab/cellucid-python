@@ -55,7 +55,7 @@ If you include this report when asking for help, debugging is usually 10× faste
 
 ## Symptom: the output says the app did not load
 
-The widget's message reads “The page at https://www.cellucid.com has not
+The widget's message reads “The page at https://app.cellucid.com has not
 answered as a Cellucid viewer…”.
 
 ### Likely causes
@@ -64,7 +64,7 @@ answered as a Cellucid viewer…”.
 2. `web_source_url` names a copy of the app that is too old to be embedded.
 
 ### Fix
-- Allow `https://www.cellucid.com`, or host a current copy of the app and pass
+- Allow `https://app.cellucid.com`, or host a current copy of the app and pass
   `show_anndata(..., web_source_url="https://cellucid.example.org")`.
 
 ---
@@ -162,7 +162,7 @@ If `max >= adata.n_obs`, you are definitely mismatched.
 - A refusal you do not collect is printed to `sys.stderr` instead (in a
   notebook, at the end of the next cell you run):
   ```text
-  [cellucid] viewer.color_by(...) did not take effect in the viewer: ...
+  [Cellucid] viewer.color_by(...) did not take effect in the viewer: ...
   ```
   If you missed it, list the refusals after the fact:
   ```python

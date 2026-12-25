@@ -350,7 +350,7 @@ Plots are managed via:
   `figureOf(result)`, and `figure(size)` on a shown analysis answers its drawing. Each
   plot type says what one of its marks stands for (`marks`: `'cells'` or
   `'groups'`, `marksOf`), as each Compute diagnostic does
-  (`DIAGNOSTIC_BUILDERS[id].marks`), which the agents' data guard reads
+  (`DIAGNOSTIC_MARKS[id].marks`), which the agents' data guard reads
 - a plot type whose draw would hold the page does its heavy part before the
   draw: the scatter plot's density grid on an analysis worker or in slices
   (`plotly-density-bins.js`, Plotly's own binning ported), a categorical plot's

@@ -25,12 +25,14 @@ branches do not reach, string for string with cellucid-r;
 `test_history_model.py`, the generated model against
 `history_model.schema.json`), what is written read back
 (`test_anndata_round_trip.py`: the cases of the shared table
-`fixtures/anndata_round_trip.json` this package drives, cellucid's apply of
+`fixtures/anndata_round_trip.json` this package drives, `cellucid`'s apply of
 each entry of a golden session and `prepare()` of each input, written as
 `.h5ad`, Zarr v2 and v3 and `.h5mu`, and read by anndata, mudata, zarr-python
 and scanpy; {ref}`what every writer guarantees <anndata-round-trip>`), the unseen page of `cellucid mcp --headless` and `cellucid replay` (`test_hidden_page.py`: a real Chrome, Edge or
-Chromium with the web app's checkout, skipped on a computer without a browser; `test_agent_viewer.py`: what a call waits for;
-`test_agent_files.py`: which paths are allowed, and that no file takes another's place),
+Chromium with the web app's checkout, skipped on a computer without a browser; where a person's results folder
+must hold their files and nothing else, that browser keeps each file's unfinished name too (`_KEEPS_UNFINISHED`), as Chrome
+on Windows can; `test_agent_viewer.py`: what a call waits for, and what is said of a file that could not be written;
+`test_agent_files.py`: which paths are allowed, and that a result is written whole and takes no other's place),
 the local MCP server (`test_mcp.py`: the
 shared `mcp_tools.json`, `local_agents.json` and `find_tools.json`, the agent
 messages of the viewer channel, a viewer's publication (nothing written until
@@ -142,7 +144,38 @@ of its threads written (`faulthandler_timeout` in `pyproject.toml`). CI ends it
 then, too (`faulthandler_exit_on_timeout`), and the run goes on. On CI
 (`CI` is set) `tests/conftest.py` also writes why a test failed as soon as it
 has, beside pytest's own report at the end: the log of a job that was cancelled
-says it as well.
+says it as well. Of two unequal values a failed `assert` shows a hundred lines at
+most (`truncation_limit_lines` in `pyproject.toml`), and so it does on CI, where
+pytest by itself compares them whole: for two files of a few ten KB that takes
+longer than a test may run. `-vv` shows everything.
+
+(python-second-tries)=
+**In `test.yml` a failed test runs again.** Its runner sets `CELLUCID_SECOND_TRIES=1`,
+and `tests/_second_tries.py` then runs the tests that failed again, alone, in one new
+process, up to twice. The part is red if one of them passed in none of its runs. One
+that did pass is **unstable**: the part stays green, and the run's last job names the
+test with its first error in the summary. Nothing but a failed test is tried again. A
+process that ended amid a test, by a crash or by the time limit, a file that could not be
+collected, and a run that ended early are red at once, and the failed tests beside them
+stay red. Without the variable, on your own computer and in a release, the first failure
+is red. An unstable test is a defect that a slow moment shows, so before a push read
+`python3 scripts/list-unstable-tests.py --repository cellucid-python` (in `cellucid`),
+which lists them over the newest runs.
+
+No test reads a clock. A machine that runs other jobs takes any time for
+anything, so a test waits for a thing with `until()` (`tests/_mcp_client.py`),
+which has the one patience of the suite, and shows that work is little by
+counting it: calls, reads, bytes. Where the code under test measures a time, the
+test gives it a clock of its own. `tests/ruff.toml` refuses `time.monotonic()`,
+`time.perf_counter()` and `time.time()` in every other file of `tests/`.
+
+No test needs another computer: the web app, its samples and its library come
+from the folder beside, served by the test itself. The suite passes with no
+network at all. Nor is a test told the name of an address of its own computer:
+`tests/_no_names.py` refuses the question, in the tests' process and in each
+`cellucid mcp` they start, because on some computers it takes half a minute to
+stay unanswered. A test that needs a server of its own takes `LocalServer`
+(`tests/_web_site.py`), which does not ask.
 
 After a change, run the core tests first: the tests marked `core` cover each
 part of the package once, in about half a minute on an idle machine. The full
@@ -172,12 +205,11 @@ python -m pytest --cov=cellucid
 ### Ruff
 
 Format the Python files you intentionally changed, then lint the surfaces CI
-lints (`src` and `tests`; the release workflow adds
-`scripts/validate_release.py` and `scripts/normalize_sdist.py`):
+lints (`src`, `tests` and the scripts of a release):
 
 ```bash
 python -m ruff format path/to/changed_file.py
-python -m ruff check src tests
+python -m ruff check src tests scripts/validate_release.py scripts/normalize_sdist.py scripts/whole_run.py
 ```
 
 To check an intentionally formatted file without changing it:
@@ -209,7 +241,14 @@ Current workflows:
   the web app's code beside this repository, and runs the complete pytest suite
   (the cross-repository tests required, `CELLUCID_REQUIRE_SIBLINGS=1`), Ruff,
   mypy, and distribution checks on Python 3.11–3.14 on Ubuntu, and on 3.11,
-  3.12 and 3.14 on macOS and on Windows. The Ubuntu job on Python 3.13 also
+  3.12 and 3.14 on macOS and on Windows. A push to `main` asks for one Mac, on
+  Python 3.12; a pull request, the nightly (01:37 UTC) and **Actions** →
+  **Python package** → **Run workflow** run every job. GitHub gives the
+  organization five Macs at once, and the web app, pushed with the packages,
+  needs them ([the web app's decision
+  record](../../web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/04_build_code_cache_and_tools.md#testing-siblings-one-mac-a-push)).
+  A newer push ends the older one's run (`cancelled`, not passed). The Ubuntu
+  job on Python 3.13 also
   installs R: the tests that compare with cellucid-r by asking R load its
   checkout (`tests/_r_package.py`, through pkgload), and skip in the other jobs
   and wherever no Rscript has pkgload
@@ -229,7 +268,8 @@ General principles:
 
 - Prefer small, synthetic inputs over real datasets (speed + privacy).
 - Test behavior and error messages for edge cases (shape mismatch, NaN handling, dtype selection).
-- Avoid tests that require network access (hosted UI proxy) or browsers.
+- Avoid tests that need a browser, and write none that needs the network.
+- Wait with `until()`, count work, and read no clock ("Running tests locally").
 
 Core test categories:
 
@@ -283,4 +323,5 @@ Any rule suppression must be narrow and justified in the review description.
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
 | by 2026-11-12 | CI checks out every sibling repository the tests compare with, at `main`, names it and requires it (`test_ci_checks_out_every_sibling_the_tests_compare_with`) | A test reading cellucid-r without its checkout failed every job of a run | A comparison that skips in CI |
+| 2026-12-25 | On a hosted machine a failed test runs again alone, up to twice, and only a failed test does ({ref}`the rule <python-second-tries>`). A release asks for a run in which no test failed first | One test of 3,185 that had 0.6 s for an answer turned `main` red on a busy Windows machine; the web app's suite has the same rule and the same record | pytest-rerunfailures, which runs a test again beside the others and in the same process, and also tries a crashed one again; a second try in a release |
 | by 2026-11-12, 2026-12-21 | One stand-in server for every test that opens a viewer without serving (`tests/_stand_in_server.py`): the real `AnnDataServer` over a three-cell AnnData, its serving replaced, so it has every attribute the viewers read by construction | The server gained `declared_dataset_id`, and three of four hand-written stand-ins lacked it; then a test that read the viewers' source by regex to list what they read | A stand-in written by hand in each test; a check of the stand-in against the viewers' source |

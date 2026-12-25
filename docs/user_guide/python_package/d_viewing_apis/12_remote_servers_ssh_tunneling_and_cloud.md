@@ -181,7 +181,7 @@ elsewhere on the network:
 
 ```text
 ════════════════════════════════════════════════════════════
-  CELLUCID SERVER RUNNING
+  Cellucid server running
 ════════════════════════════════════════════════════════════
 
   Local URL:    http://127.0.0.1:8765

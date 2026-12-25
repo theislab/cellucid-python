@@ -35,7 +35,7 @@ jupyter lab docs/user_guide/python_package/f_notebooks_tutorials/jupyter_pancrea
 ```
 
 ```{figure} ../../../_static/screenshots/jupyter/show-anndata-driven-from-python.png
-:alt: The Cellucid viewer after Python called viewer.color_by(...) and viewer.highlight_cells(...): the Pancreas sample colored by clusters with the highlighted cells.
+:alt: The viewer a Python cellucid.AnnDataViewer serves, opened at its viewer URL, after Python called viewer.color_by(...) and viewer.highlight_cells(...) on the Ductal cells: the Pancreas sample colored by clusters with the Ductal cells highlighted.
 :width: 1440px
 
 A Python `cellucid.AnnDataViewer` in a browser tab — the same app and viewer
@@ -61,7 +61,7 @@ A healthy report, as the notebook prints it:
 
 ```text
 Transport: notebook widget
-App loaded from: https://www.cellucid.com
+App loaded from: https://app.cellucid.com
 Connected outputs: ['<output id>']
 Channel connected: True
 Dataset: {'id': 'pancreas-endocrinogenesis-day15-5', 'format': 'h5ad'}
@@ -73,7 +73,7 @@ reads the checked-in `.h5ad` in place, and it opened all 2,531 cells. A final
 `viewer.stop()` makes cleanup explicit.
 
 ```{note}
-The notebook loads the app from www.cellucid.com (the default
+The notebook loads the app from app.cellucid.com (the default
 `web_source_url`) while passing the exact checked-in data path, dataset name,
 and stable dataset ID.
 ```

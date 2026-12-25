@@ -48,7 +48,7 @@ Notes:
   dataset when `dataset` is omitted. A list containing multiple datasets
   requires `dataset=<exact-dataset-id>`; Cellucid does not choose an arbitrary
   catalog entry.
-- **Mixed content:** when the viewer origin is HTTPS (e.g. `https://www.cellucid.com`), browsers will block `remote=http://127.0.0.1:<port>` (HTTPS page fetching HTTP). For a local `cellucid serve`, open the exact server-backed Viewer URL it prints (`http://127.0.0.1:<port>/?anndata=true`), served by `cellucid-python` itself.
+- **Mixed content:** when the viewer origin is HTTPS (e.g. `https://app.cellucid.com`), browsers will block `remote=http://127.0.0.1:<port>` (HTTPS page fetching HTTP). For a local `cellucid serve`, open the exact server-backed Viewer URL it prints (`http://127.0.0.1:<port>/?anndata=true`), served by `cellucid-python` itself.
 - For **local-user** (browser file picker), the URL is intentionally kept clean (no local paths in the URL).
 - `url-state.js` uses `history.replaceState()` so UI changes don’t spam browser history.
 - Publishing a new data source replaces every data-source param (`dataset`, `source`, `remote`, `data`, `anndata`), the `session` of another dataset and every subsample param; `anndata=true` describes the Python AnnData server the page was opened from, so it is not carried over to another source.
@@ -86,7 +86,7 @@ Connect panel then claims it ({doc}`32_agents_in_the_tab`).
 :::{note}
 There is no analytics debug parameter. Analytics is decided entirely by the
 page's address and frame in `cellucid/assets/js/app/ui/core/ga-init.js`: it
-initializes on `www.cellucid.com`, on a page that is neither in a frame nor a
+initializes on `app.cellucid.com`, on a page that is neither in a frame nor a
 viewer page, and nowhere else.
 The resulting `window.cellucidAnalyticsEnabled` flag is defined non-writable and
 non-configurable, so it cannot be flipped from the console or by a query
@@ -111,10 +111,9 @@ not to start. `tests/web-storage-contract.test.mjs` holds every module to it.
 | Key | Purpose | Where used |
 |---|---|---|
 | `CELLUCID_DEBUG` | Enables app-wide debug logger | `cellucid/assets/js/utils/debug.js` |
-| `cellucid_theme` | Theme preference (`light`/`dark`) | `cellucid/assets/js/utils/theme-manager.js`, `cellucid/assets/js/app/ui/core/theme-init.js` |
+| `cellucid_theme` | The theme the person picked (`light`, `dark` or `system`: the computer's); absent, the page's declared `light` | `cellucid/assets/js/utils/theme-manager.js`, `cellucid/assets/js/app/ui/core/theme-init.js` |
 | `cellucid_viewer_background` | Viewer background mode (`white`, `grid`, `studio`, `atelier`, `abyss`, `aurora`, `black`, `grid-dark`, `studio-dark`, `nebula`, `abyss-dark`, `aurora-dark`; the enum is `cellucid/assets/js/rendering/viewer-backgrounds.js`) | `cellucid/assets/js/app/ui/core/theme-init.js`, viewer/render controls |
 | `cellucid_antialias` | Antialiasing preference — `auto` (also what an absent key means), `on`, or `off`. `auto` resolves from the dataset's cell count on every dataset publication | `cellucid/assets/js/app/ui/core/antialias-preference.js`, `cellucid/assets/js/app/ui/modules/render-controls.js` |
-| `cellucid:start-quote` | Which quotation the start window showed last, so the next visit shows the next one | `cellucid/assets/js/app/ui/onboarding/start-window.js` |
 | `cellucid:history-settings` | History settings in this browser: `recordCamera`, `recordLayout` (the two detail switches), `recordNewDatasets`, `askWhilePaused`, `autosave`, `reportPictures` (all on by default but `recordLayout`) and `personName` (the person's name in what they share; unset by default); never part of a session or a step | `cellucid/assets/js/app/history/history-settings.js` |
 | `cellucid_session_sections` | Which of the Session panel's collapsible sections (Subsampling, Data mapping) are open, per viewer; never a session or the address | `cellucid/assets/js/app/ui/modules/session-sections.js` |
 | `cellucid:agent-relay:tab-secret` | 32 random bytes that pair this browser with the Cellucid relay, so an agent reaches the person's open tab; made on the first agent connection, deleted by **Forget** | `cellucid/assets/js/app/agent/bridge/tab-secret.js` |
@@ -289,7 +288,7 @@ These are intended for local development and troubleshooting only.
 | `window.__CELLUCID_GITHUB_WORKER_ORIGIN__` | Override GitHub auth worker origin (local dev only) | `cellucid/assets/js/app/community-annotations/github-auth.js` |
 | `window._cellucidViewer`, `window._cellucidState` | The live viewer and state, for console debugging | `cellucid/assets/js/app/main.js` |
 | `window._cellucidHistories` | The dataset histories (`createDatasetHistories`): `current()` is the history of the dataset shown, what the browser specs drive and read | `cellucid/assets/js/app/main.js` |
-| `window._cellucidActions`, `window._cellucidMemory()` | The page's action dispatcher (`dispatch`, `idle`), and the memory model's report (`memoryReport`: the device's estimate, the allowance, each share's budget and what it holds, the working set): what a console or a test reaches on a page that runs its bundle, where importing a module by its path gives a second instance that knows nothing of the page | `cellucid/assets/js/app/main.js` |
+| `window._cellucidActions`, `window._cellucidViewsSteady()`, `window._cellucidReads`, `window._cellucidMemory()` | The page's action dispatcher (`dispatch`, `idle`), whether every view is whole (`viewsSteady`: null, or a promise while what the views show is being changed), the reads of the dataset's files under way (`getReadActivityLog`: `entries`), and the memory model's report (`memoryReport`: the device's estimate, the allowance, each share's budget and what it holds, the working set): what a console or a test reaches on a page that runs its bundle, where importing a module by its path gives a second instance that knows nothing of the page | `cellucid/assets/js/app/main.js` |
 | `window._cellucidCompute`, `window._cellucidComputed` | Compute (`installCompute`: the queue, `priceRun`, the results) and the computed data of the dataset shown (`createComputedData`) | `cellucid/assets/js/app/main.js` |
 | `window._cellucidUi` | The interface's modules, as `initUI` returns them | `cellucid/assets/js/app/main.js` |
 | `window._cellucidBenchmarkHarness` | The configuration-matrix benchmark harness, published when the Benchmark panel is first opened | `cellucid/assets/js/app/ui/modules/benchmark/benchmark-controls.js` |

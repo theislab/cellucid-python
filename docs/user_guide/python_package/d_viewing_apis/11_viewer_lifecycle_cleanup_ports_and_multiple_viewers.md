@@ -71,7 +71,7 @@ A viewer is stopped so by itself:
 - and a widget when it is closed (`viewer.close()`).
 
 A browser-tab viewer made with `auto_open=False` was never shown, so it stays
-until you stop it. cellucid-r's `cellucid_view()` keeps the same rules.
+until you stop it. The R package's `cellucid_view()` keeps the same rules.
 
 ```{note}
 Cellucid registers an interpreter-exit cleanup handler that logs shutdown

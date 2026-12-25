@@ -475,6 +475,10 @@ A name of several genes is never guessed: an action that wants one gene raises
 `ActionError` with the genes it may be (`error.code == "ambiguous-gene"`), and
 in a list of genes the name is left as it is, and said.
 
+If the viewer cannot read the common names (no way to the library), it says that
+too: in `request.said`, after the sentence of an `ActionError`, and as `note` in what
+`viewer.genes_search(...)` answers. The names your data have work all the same.
+
 **Your actions apply in the order you sent them**, as if each had ended before
 the next began, also while the viewer still reads a gene: a color range set
 right after `color_by(gene)` is that gene's, and an undo takes back the
@@ -492,8 +496,8 @@ waits for it. A refusal nobody collects is still reported -- Cellucid prints
 it, in a notebook at the end of the next cell you run:
 
 ```text
-[cellucid] viewer.color_by(...) did not take effect in the viewer: There is no field "CD8A"; fields like it: CD8, CD8B.
-[cellucid] The viewer is unchanged. Handle this in code with @viewer.on_command_error.
+[Cellucid] viewer.color_by(...) did not take effect in the viewer: There is no field "CD8A"; fields like it: CD8, CD8B.
+[Cellucid] The viewer is unchanged. Handle this in code with @viewer.on_command_error.
 ```
 
 To act on refusals in code, register a hook, which also silences that notice:

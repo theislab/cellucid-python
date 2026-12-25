@@ -1,6 +1,6 @@
 """The signal a newer viewer uses to name an older server.
 
-``pip install cellucid`` fetches the newest web app from www.cellucid.com, so a
+``pip install cellucid`` fetches the newest web app from app.cellucid.com, so a
 viewer meets servers released before it. Such a server cannot be taught
 anything new: whatever the viewer learns from it has to be something every
 released server already says. ``GET /_cellucid/info`` and

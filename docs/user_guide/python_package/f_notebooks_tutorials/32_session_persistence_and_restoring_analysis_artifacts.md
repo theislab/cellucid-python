@@ -56,7 +56,7 @@ anything is returned, and the AnnData applier checks the dataset before it
 plans anything. A session file of another format is refused with the web app's
 sentence; one written by a newer Cellucid than
 this package is refused as newer: *This session was written by a newer
-Cellucid (X) than this package reads (Y); update the cellucid package to read
+Cellucid (X) than this package reads (Y); update the Cellucid package to read
 it.*
 ```
 

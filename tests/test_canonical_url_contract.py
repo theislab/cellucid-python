@@ -1,14 +1,12 @@
 """Exact contract for the two ways `cellucid.com` may be written.
 
-Cellucid publishes `www.cellucid.com` (see `cellucid/CNAME` and the app's own
+Cellucid publishes `app.cellucid.com` (see `cellucid/CNAME` and the app's own
 `<link rel="canonical">`), so every URL a reader is meant to open uses the
-`www` host. The bare apex `https://cellucid.com` is reserved for identifiers
+`app` host. The bare apex `https://cellucid.com` is reserved for identifiers
 that must never change once published — JSON Schema `$id` values, the SVG
-export namespace, and the provenance strings embedded in exported figures —
-plus the CORS origin patterns the Python server matches.
+export namespace, and the provenance strings embedded in exported figures.
 
-Every bare-apex occurrence must be a declared identifier or origin pattern,
-so a new navigational link cannot use the apex.
+Every bare-apex occurrence must be a declared identifier, so a new navigational link cannot use the apex.
 
 The prose statement of the rule lives in `docs/contributing/web_app.md`.
 """
@@ -18,14 +16,15 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from _web_root import sibling_file
+import pytest
+from _web_root import assert_shared_file, sibling_file
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DOCS_ROOT = REPOSITORY_ROOT / "docs"
 
-CANONICAL_APP_ORIGIN = "https://www.cellucid.com"
+CANONICAL_APP_ORIGIN = "https://app.cellucid.com"
 
-# `https://www.cellucid.com` does not contain `https://cellucid.com`, so a plain
+# `https://app.cellucid.com` does not contain `https://cellucid.com`, so a plain
 # substring search finds bare-apex occurrences and nothing else.
 BARE_APEX = "https://cellucid.com"
 
@@ -38,7 +37,7 @@ EXCLUDED_PARTS = frozenset({"_build", "__pycache__", ".pytest_cache", ".mypy_cac
 CONVENTION_PAGE = "docs/contributing/web_app.md"
 
 # Frozen identifiers: the exact lines that may hold the bare apex. Rewriting any of
-# them to `www` invalidates already-published references (a schema `$id` is
+# them to a host invalidates already-published references (a schema `$id` is
 # compared as a string) or makes figures exported by two builds disagree about
 # their own origin.
 FROZEN_APEX_IDENTIFIERS: dict[str, tuple[str, ...]] = {
@@ -47,11 +46,6 @@ FROZEN_APEX_IDENTIFIERS: dict[str, tuple[str, ...]] = {
         '  "generator": "https://cellucid.com",',
         '  "exporter": { "name": "Cellucid", "website": "https://cellucid.com" },',
     ),
-    # The apex is one of the two origins the hosted app is served from, which
-    # the server's CORS policy names exactly.
-    "src/cellucid/_server_base.py": (
-        'HOSTED_APP_ORIGINS = frozenset({CELLUCID_WEB_URL, "https://cellucid.com"})',
-    ),
     CONVENTION_PAGE: (
         "- `https://cellucid.com/contracts/community-annotation/user-v3.schema.json`",
         "- `https://cellucid.com/contracts/community-annotation/config-v1.schema.json`",
@@ -59,19 +53,6 @@ FROZEN_APEX_IDENTIFIERS: dict[str, tuple[str, ...]] = {
         "- `https://cellucid.com/ns#` (SVG export namespace)",
     ),
 }
-
-# `CORSMixin._get_allowed_origin` accepts the hosted app's two origins exactly
-# (`HOSTED_APP_ORIGINS`). This line names them as origins, so it is neither a
-# link nor an identifier.
-ORIGIN_PATTERN_LINE = "- `https://www.cellucid.com` and `https://cellucid.com` (the hosted app's origins, exactly)"
-ORIGIN_PATTERN_PAGES = (
-    "docs/user_guide/python_package/e_jupyter_hooks/"
-    "13_security_cors_origins_and_mixed_content.md",
-    "docs/user_guide/python_package/h_developer_docs/"
-    "06_configuration_env_vars_and_logging.md",
-    "docs/user_guide/python_package/h_developer_docs/"
-    "17_security_privacy_and_networking.md",
-)
 
 
 def _swept_paths() -> list[Path]:
@@ -102,7 +83,7 @@ def _bare_apex_occurrences() -> list[tuple[str, int, str]]:
     return found
 
 
-def test_every_bare_apex_url_is_a_declared_identifier_or_origin_pattern() -> None:
+def test_every_bare_apex_url_is_a_declared_identifier() -> None:
     unclassified: list[str] = []
     for relative, number, line in _bare_apex_occurrences():
         if relative == CONVENTION_PAGE:
@@ -110,13 +91,11 @@ def test_every_bare_apex_url_is_a_declared_identifier_or_origin_pattern() -> Non
         frozen = {text.strip() for text in FROZEN_APEX_IDENTIFIERS.get(relative, ())}
         if line.strip() in frozen:
             continue
-        if relative in ORIGIN_PATTERN_PAGES and line.strip() == ORIGIN_PATTERN_LINE:
-            continue
         unclassified.append(f"{relative}:{number}: {line.strip()}")
 
     assert not unclassified, (
-        "bare-apex `https://cellucid.com` is reserved for frozen identifiers and "
-        "CORS origin patterns; navigational URLs must use "
+        "bare-apex `https://cellucid.com` is reserved for frozen identifiers; "
+        "navigational URLs must use "
         f"{CANONICAL_APP_ORIGIN}. Unclassified occurrences:\n"
         + "\n".join(unclassified)
     )
@@ -174,6 +153,20 @@ def test_sphinx_declares_the_canonical_docs_host_and_publishes_a_sitemap() -> No
     assert re.search(r'"sphinx-sitemap==\d+\.\d+\.\d+",', pyproject)
 
 
+@pytest.mark.parametrize(
+    ("ours", "theirs"),
+    [
+        # The address every README names, those of the released packages on PyPI, npm and CRAN too.
+        ("cellucid-logo.svg", "assets/brand/cellucid-logo-any-ground.svg"),
+        ("docs/_static/cellucid-logo.svg", "assets/img/cellucid-logo.svg"),
+        ("docs/_static/cellucid-logo-dark.svg", "assets/img/cellucid-logo-dark.svg"),
+        ("docs/_static/favicon.svg", "assets/img/favicon.svg"),
+    ],
+)
+def test_the_readmes_and_the_documentation_show_the_web_apps_own_logo(ours: str, theirs: str) -> None:
+    assert_shared_file(ours, theirs)
+
+
 def test_docs_pages_carry_a_description_a_link_card_and_a_unique_title() -> None:
     """Search results and link previews of every documentation page.
 
@@ -185,7 +178,7 @@ def test_docs_pages_carry_a_description_a_link_card_and_a_unique_title() -> None
     conf = (DOCS_ROOT / "conf.py").read_text(encoding="utf-8")
     assert '"sphinxext.opengraph",' in conf
     assert "ogp_site_url = html_baseurl" in conf
-    assert 'ogp_image = "https://www.cellucid.com/assets/img/og-preview.jpg"' in conf
+    assert 'ogp_image = "https://app.cellucid.com/assets/img/og-preview.jpg"' in conf
     assert '<meta name="twitter:card" content="summary_large_image" />' in conf
     assert 'ogp_social_cards = {"enable": False}' in conf
     for prefix in ("user_guide/web_app/", "user_guide/python_package/", "user_guide/r_package/"):
@@ -241,7 +234,7 @@ def test_docs_publish_llms_txt_with_the_summary_the_web_app_uses() -> None:
     app = sibling_file("cellucid", "llms.txt").read_text(encoding="utf-8")
     app_summary = re.search(r"^> (.+)$", app, re.MULTILINE)
     assert app_summary is not None
-    assert text.split(" The cellucid Python package", 1)[0] == app_summary.group(1).split(" The `cellucid` Python package", 1)[0]
+    assert text.split(" The Cellucid Python package", 1)[0] == app_summary.group(1).split(" The `cellucid` Python package", 1)[0]
     assert f"{CANONICAL_APP_ORIGIN}/" in text
 
 

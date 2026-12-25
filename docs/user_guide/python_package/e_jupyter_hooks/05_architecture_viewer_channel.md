@@ -14,7 +14,7 @@ only want something that works, start with {doc}`02_quickstart_minimal_roundtrip
    the notebook's own connection, so a remote kernel, an HTTPS hub, Colab,
    VS Code and Databricks need no setup.
 3. Data and events stay between the browser and the kernel: never a cloud
-   relay. The app itself is loaded from `https://www.cellucid.com` (or the
+   relay. The app itself is loaded from `https://app.cellucid.com` (or the
    copy named by `web_source_url`); the dataset never goes there.
 4. Credentials never appear in an address a proxy could log: the widget hands
    them to the page in a message.
@@ -36,7 +36,7 @@ only want something that works, start with {doc}`02_quickstart_minimal_roundtrip
                                             │ base64), between cells
 ┌───────────────────────────────────────────▼──────────────────────────────────┐
 │  Widget front end (widget.js, in the cell's output)                          │
-│    <iframe src="https://www.cellucid.com/?viewer=embedded">                  │
+│    <iframe src="https://app.cellucid.com/?viewer=embedded">                  │
 │    accepts "ready" only from that frame and origin, answers "connect"         │
 │    {viewerId, viewerToken} + a MessagePort, posted to that origin only        │
 └───────────────────────────────────────────▲──────────────────────────────────┘
@@ -239,7 +239,7 @@ none of this.
 
 ## The web build
 
-A widget's page is the app at `web_source_url` (`https://www.cellucid.com` by
+A widget's page is the app at `web_source_url` (`https://app.cellucid.com` by
 default), loaded by the browser. A browser tab loads the app from its local
 server, which keeps a copy of it on the computer ({ref}`server-web-app`).
 Controls: `web_cache_dir=`, `viewer.ensure_web_ui_cached()`,
@@ -254,7 +254,7 @@ Controls: `web_cache_dir=`, `viewer.ensure_web_ui_cached()`,
 - Web channel: `cellucid/assets/js/data/viewer-channel.js` and
   `viewer-protocol.js`; the bridge: `data/viewer-host-source.js`.
 - The rules both sides follow: `cellucid/tests/fixtures/viewer-protocol.json`
-  (cellucid-python and cellucid-r keep byte-identical copies as
+  (`cellucid-python` and `cellucid-r` keep byte-identical copies as
   `tests/fixtures/viewer_protocol.json` and
   `tests/testthat/fixtures/viewer_protocol.json`).
 

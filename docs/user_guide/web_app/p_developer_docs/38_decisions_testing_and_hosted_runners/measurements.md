@@ -42,6 +42,9 @@ comparison is not yet established.)
 |---|---|---|
 | `segmented-point-stores` with 60,000 points | Hosted macOS Firefox | over ten minutes a test, so it draws 12,000 points (three segments) |
 | One comparison of the plot-occlusion check (a full-viewport screenshot at device scale factor 2 and a read-back of the plot) | Hosted macOS Firefox | 36 s, with no mismatch found, after a fixed fifteen-second poll had expired; a full-size surface per source cost seconds of main-thread work |
+| The plot-occlusion check at density 2, 1440 × 900 (5.2 million pixels a frame) | Hosted macOS Firefox, the night of 2026-12-25 | Opening 35 s, the press that undocks 19.5 s, the screenshot 15.5 s, the comparison not done after 14 s |
+| The drags of `history-keys` at density 1, 1440 × 1000 (1.4 million pixels) | The same | Opening the same dataset 3.7 s; a move of the pointer 1.5 to 2.7 s, so a drag of six moves 9 to 15 s |
+| A screenshot, and one with its comparison, of the plot-occlusion check at density 2 → 1 | Firefox with software GL on three processors of an EPYC node, 8 of each | 329 → 164 ms and 461 → 198 ms (medians) |
 | A frame, a click and a screenshot of `reduced-motion-camera-path` | Hosted macOS Firefox | about 3 s, 9 s and 6 s; the case without a preference had done all its work, final camera read back, at 95 s of a 90 s budget |
 | A frame with the backdrop look moving (`graphics-context-restore`) | Hosted macOS Firefox, a nightly run | about a minute (a 1024 by 1024 pass of 55 to 69 s), so the look's fade-in (0.35 s of frames) outlasted any wait |
 | A capture right after a context restore | Hosted macOS Firefox; Linux WebKit | The frame after a restore is the pulse of the frames before the loss, so one capture could stand on one side for the other: a pixel off by one (green 214 against 213) on macOS Firefox, and Linux WebKit read every pixel back as 0 when the capture was taken 255 ms before the first frame was drawn |
@@ -74,16 +77,6 @@ comparison is not yet established.)
 | The suite on that runner, against every other | 18.7 minutes against 3.5 to 5.5 |
 | A `formats-decode-pool` test | 101 s there, 19.7 s on the others |
 | A bound of 120 s a file | failed four files that were all making progress |
-
-**Planning every shard** (`tests/browser-shard-capacity-contract.test.mjs`,
-2026-11-01, a developer machine).
-
-| How the 21 shards were listed | Idle | Under load |
-|---|---|---|
-| Each shard in a process of its own | 26 s | 166 s |
-| One Playwright listing, 5 processes (`tests/helpers/shard-plan-reporter.mjs`) | 7 to 15 s | 72 s at a load average of 40 to 54 |
-
-Listing each shard in a process of its own passed the suite's 120 s a test in 4 of 13 loaded runs (at a load average of 42); the ten listings of the shard-capacity test took 17 to 35 s on hosted runners.
 
 **The core runs** (the development machine, 10 cores; the web app's under
 load, 2026-11-12).
@@ -135,6 +128,26 @@ Node's compile cache changed nothing (177.8 s warm). In shares the longest file 
 |---|---|---|
 | 32 | 178 to 181 s | 155 to 157 s |
 | 48 | not run; its longest file takes 175 s or more | 122 to 125 s |
+
+(contract-suite-cost)=
+**What the contract suite costs** (2026-12-24). The hosted Linux jobs, each divided by the speed of its machine (the
+median, over 596 small files, of the file's time against its own median in 57 jobs; 0.70 to 1.55): about 5 minutes
+before 2026-12-14, 14 from then to 2026-12-22, 17 on 2026-12-23 and 20 since that evening, when seven of eight jobs had
+a machine of 1.34 to 1.49. On one EPYC 9745 node with 4 processors, three commits of 2026-12-23 and 24 took 1,014, 1,176
+and 1,261 s, and the runner kept 3.3 of the 4 processors busy.
+
+Each of 1,128 files alone, with all it starts: 5,132 processor seconds, of which 60 files of more than 20 seconds hold
+69 %, and 899 of less than 2 seconds hold 10 %.
+
+Before and after the listings in one file, each distinct chain of `compute-methods-contract` priced once, and test
+workers that load no fetch library (each file alone, three rounds, the median, processor seconds):
+
+| Files | Before | After |
+|---|---|---|
+| The three that listed the browser specs | 262 | 65 |
+| `compute-methods-contract` | 70 | 38 |
+| `numerics-held-memory-contract`, both parts | 167 | 146 |
+| 13 files that start pool workers | 830 | 741 |
 
 (what-cran-runs)=
 **What CRAN runs** (2026-12-20: CRAN's logs of 0.9.8, and `R CMD check --as-cran`
@@ -188,8 +201,8 @@ same 11 with the bound and without it).
 
 Each contract file alone (8 CPUs, 979 files): half hold under 38 MB, 90 % under
 224 MB, 99 % under 882 MB. The largest hold about 2 GB: those that run
-Playwright's listings (`test-suites-contract`, `browser-specs-hold-tests-contract`,
-`browser-shard-capacity-contract`), the module graph (`module-exports-contract`,
+Playwright's listings (three files then, `browser-listings-contract` now), the
+module graph (`module-exports-contract`,
 1.7 GB) and the type check (`type-check-contract`, 1.6 GB). Of the files in
 threads, the heap statistics sampled in a whole run add up to what the files
 held alone (71.9 GB against 68.4 GB), and those of the files in processes of

@@ -1604,7 +1604,7 @@ def test_a_scratch_folder_goes_once_the_processes_that_are_ending_let_it_go(tmp_
             held.close()
             profile.chmod(0o700)
 
-        monkeypatch.setattr(_scratch, "time", SimpleNamespace(monotonic=time.monotonic, sleep=let_go))
+        monkeypatch.setattr(_scratch, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=let_go))
         scratch.close(wait=30)
     assert not folder.exists()
 
@@ -1677,7 +1677,7 @@ def test_what_a_served_file_s_store_cannot_give_is_refused_in_the_server_s_words
         while True:
             connection = http.client.HTTPConnection(host, port, timeout=60)
             try:
-                connection.request("GET", f"/{route}", headers={"Origin": "https://www.cellucid.com"})
+                connection.request("GET", f"/{route}", headers={"Origin": "https://app.cellucid.com"})
                 response = connection.getresponse()
                 answer = (response.status, response.headers.get("Cellucid-Refusal"), response.read().decode())
                 exposed = response.headers["Access-Control-Expose-Headers"]
@@ -2074,7 +2074,7 @@ def test_a_file_replaced_or_rewritten_while_it_is_served_is_refused_with_why_not
     source.write_h5ad(path)
     why = (
         "served.h5ad changed on disk since the server opened it: serve it again "
-        "(restart cellucid serve, or show the viewer again) to read it as it is now."
+        "(restart the Cellucid server, or show the viewer again) to read it as it is now."
     )
     for change in ("replaced", "rewritten"):
         source.write_h5ad(path)

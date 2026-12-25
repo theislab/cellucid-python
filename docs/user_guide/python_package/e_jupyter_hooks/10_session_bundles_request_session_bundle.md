@@ -57,7 +57,7 @@ every history -- see {doc}`../g_api_reference_coverage/api/sessions`. A file
 of another session format than 5 is refused with the sentence the web app
 gives; a file written by a newer Cellucid than the
 package is refused with "This session was written by a newer Cellucid (X)
-than this package reads (Y); update the cellucid package to read it."
+than this package reads (Y); update the Cellucid package to read it."
 
 ## Step-by-step: capture a session in a notebook
 

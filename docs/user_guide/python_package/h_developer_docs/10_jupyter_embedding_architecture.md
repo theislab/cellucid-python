@@ -61,7 +61,7 @@ note saying so; a port given explicitly is used or refused.
 ## How the widget connects
 
 1. The widget's front end creates a frame at
-   `<web_source_url>/?viewer=embedded` (`https://www.cellucid.com` by default).
+   `<web_source_url>/?viewer=embedded` (`https://app.cellucid.com` by default).
    The address carries no credentials.
 2. The page posts `ready` to its parent. The widget accepts it only from its
    own frame and from the app's origin, and answers `connect` with a
@@ -280,7 +280,7 @@ How to confirm:
 
 Fix:
 - install `anywidget` in the notebook server's environment and reload,
-- allow `https://www.cellucid.com`, or host a current copy and pass
+- allow `https://app.cellucid.com`, or host a current copy and pass
   `web_source_url=`.
 
 ### Symptom: “Hooks worked once, then stopped”

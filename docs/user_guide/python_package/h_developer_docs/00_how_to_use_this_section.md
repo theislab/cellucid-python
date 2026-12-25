@@ -66,7 +66,7 @@ Start reading: {doc}`09_server_mode_architecture_endpoints_and_security` → {do
 ### 3) **Notebook mode** (a widget + hooks/events)
 
 - No server runs: `show_anndata()` shows an anywidget whose output frames the
-  app from `https://www.cellucid.com`.
+  app from `https://app.cellucid.com`.
 - The app reads the dataset's bytes from the kernel through the widget, over
   the notebook's own connection (a Jupyter comm).
 - The viewer channel rides on the same connection: Python's commands go to the

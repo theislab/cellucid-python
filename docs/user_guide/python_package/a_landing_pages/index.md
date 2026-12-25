@@ -11,7 +11,7 @@ This section is intentionally written for mixed audiences:
 
 Cellucid is a **web app** (the viewer UI) plus **helper packages** that bring your data into the viewer:
 - **Cellucid web app**: what you see and interact with in the browser.
-- **`cellucid` (cellucid-python)**: this package — prepare/serve AnnData and embed the web app in notebooks.
+- **The Python package `cellucid`** (`cellucid-python`): this package — prepare/serve AnnData and embed the web app in notebooks.
 - **`cellucid-annotation`**: helper repo for community annotation workflows.
 - **`cellucid-r`**: writes the same Cellucid-ready AnnData from R objects and
   matrices, and shows R objects in the viewer from R; see
@@ -32,7 +32,7 @@ If you prefer notebook-style, highly verbose walkthroughs (with lots of edge cas
 ::::{grid} 1 1 2 2
 :gutter: 3
 
-:::{grid-item-card} {octicon}`info;1.5em;sd-mr-1` What is cellucid-python?
+:::{grid-item-card} {octicon}`info;1.5em;sd-mr-1` What is Cellucid for Python?
 :link: 01_what_is_cellucid_python
 :link-type: doc
 

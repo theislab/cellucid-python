@@ -1,8 +1,8 @@
-# What is cellucid-python?
+# What is Cellucid for Python?
 
 **Audience:** wet lab scientists, computational users, developers  
 **Time:** 5–15 minutes  
-**Goal:** understand what `cellucid` (cellucid-python) does and which workflow to use
+**Goal:** understand what the Python package `cellucid` does and which workflow to use
 
 `cellucid-python` is the repository folder name in this monorepo. The **Python package you install** is named **`cellucid`**:
 
@@ -12,7 +12,7 @@ pip install cellucid
 
 If you remember one sentence:
 
-> `cellucid` opens your AnnData in the **Cellucid web app** — served from your machine, or embedded in a notebook — and writes **Cellucid-ready AnnData** files that load fastest and can be shared or hosted anywhere.
+> The Python package `cellucid` opens your AnnData in the **Cellucid web app** — served from your machine, or embedded in a notebook — and writes **Cellucid-ready AnnData** files that load fastest and can be shared or hosted anywhere.
 
 ```{note}
 Cellucid itself is a **web app** (the viewer UI). `cellucid-python`,
@@ -47,7 +47,7 @@ At a high level, the Python package supports three related workflows:
 ### The other Cellucid repos (how they relate)
 
 - **Cellucid web app**: the browser UI you click around in (rendering, filters, highlights, analysis, figure export, sessions).
-- **`cellucid` (cellucid-python)**: prepare/serve/embed AnnData + hooks/events for notebooks.
+- **The Python package `cellucid`** (`cellucid-python`): prepare/serve/embed AnnData + hooks/events for notebooks.
 - **`cellucid-annotation`**: community annotation workflows (multi-user, GitHub-backed collaboration).
 - **`cellucid-r`**: writes the same Cellucid-ready AnnData from Seurat,
   SingleCellExperiment, matrices, and data frames, and shows R objects in the
@@ -70,7 +70,7 @@ If you’re a wet lab scientist or a non-technical collaborator, it helps to thi
 4) Compare groups / export a figure / save a session
 
 ```{figure} ../../../_static/screenshots/web_app/app-overview-cell-type.png
-:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 3D embedding fills the canvas in the matching colors.
+:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 2D embedding fills the canvas in the matching colors.
 :width: 1440px
 
 A loaded dataset in Cellucid: the sidebar controls the active view while the categorical legend maps directly to the colored points.
@@ -151,7 +151,7 @@ The architecture is intentionally simple:
   format allows it.
 - The **viewer UI** is the Cellucid web app.
   - In a notebook (`show_anndata`) it is a widget: the browser loads the app
-    from `https://www.cellucid.com` into the cell's output, and the app's
+    from `https://app.cellucid.com` into the cell's output, and the app's
     reads and messages travel to the kernel through the notebook's own
     connection (a Jupyter comm). No port, no server.
   - In a browser tab (`cellucid serve`, `serve_anndata`, `AnnDataViewer`) a
@@ -180,7 +180,7 @@ If you maintain or extend `cellucid`, the “mental model” to keep in mind is:
 ## Edge cases and limitations (high-level)
 
 - **Web UI availability**: a notebook widget needs the *browser* to reach
-  `https://www.cellucid.com` (or the copy named by `web_source_url=`); a
+  `https://app.cellucid.com` (or the copy named by `web_source_url=`); a
   browser-tab server downloads the app at its first start on a computer, and
   serves what it keeps when there is no network.
 - **Notebooks without widget support** cannot show the viewer; see
@@ -195,7 +195,7 @@ No by default:
 - When you use `show_anndata(...)` in a notebook, the viewer reads the dataset
   from your kernel through the notebook's own connection; nothing is uploaded.
 
-The viewer UI itself (HTML/JavaScript/CSS) comes from `https://www.cellucid.com`:
+The viewer UI itself (HTML/JavaScript/CSS) comes from `https://app.cellucid.com`:
 loaded by the browser for a notebook widget, or downloaded, verified and
 served locally by a browser-tab server.
 
@@ -206,7 +206,7 @@ Most common causes:
   browser-tab alternatives (`AnnDataViewer`, `serve_anndata`, `cellucid serve`),
 - the notebook front end does not show widgets (`anywidget` missing where the
   notebook server runs),
-- the browser cannot load the app from `https://www.cellucid.com`.
+- the browser cannot load the app from `https://app.cellucid.com`.
 
 Start with:
 - {doc}`../installation`

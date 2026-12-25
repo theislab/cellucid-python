@@ -7,7 +7,7 @@ is ordinary static content: a **dataset catalog**, one `datasets.json` beside
 the files it lists.
 
 The small
-[cellucid-demo-custom-datasets](https://github.com/theislab/cellucid-demo-custom-datasets)
+[`cellucid-demo-custom-datasets`](https://github.com/theislab/cellucid-demo-custom-datasets)
 repository is the reference implementation. It contains a catalog of five
 deterministic synthetic datasets: three AnnData Zarr folders written by
 `cellucid.prepare(..., format="zarr")`, a CITE-seq MuData Zarr folder written by
@@ -34,7 +34,7 @@ the files for private identifiers before you push them. Use
 This takes about a minute and proves that the browser can reach GitHub raw
 content from your network.
 
-1. Open [Cellucid](https://www.cellucid.com/).
+1. Open [Cellucid](https://app.cellucid.com/).
 2. Expand **Session** in the left sidebar.
 3. In the **Link or server** bar under **Open data**, paste the repository's
    catalog path, `theislab/cellucid-demo-custom-datasets/catalog`.
@@ -81,7 +81,7 @@ opened, where the Zarr folders are read in place.
 A dataset-specific link removes the final selection step:
 
 ```text
-https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog&dataset=synthetic-development-3d
+https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog&dataset=synthetic-development-3d
 ```
 
 Without `dataset=`, a link opens on the dataset the catalog names as its
@@ -260,7 +260,7 @@ pointer, or a 404 response.
 Use a private/incognito window that is not relying on your local files. Open:
 
 ```text
-https://www.cellucid.com/?data=gh:<owner>/<repo>/<path>&dataset=<exact-dataset-id>
+https://app.cellucid.com/?data=gh:<owner>/<repo>/<path>&dataset=<exact-dataset-id>
 ```
 
 Check the browser console and Network panel as well as the canvas. A convincing
@@ -303,7 +303,7 @@ request, the size limits, updating a published store, and Git LFS are in
 address, ending in `/`:
 
 ```text
-https://www.cellucid.com/?data=https%3A%2F%2F<owner>.github.io%2F<repo>%2Fcatalog%2F&dataset=<exact-dataset-id>
+https://app.cellucid.com/?data=https%3A%2F%2F<owner>.github.io%2F<repo>%2Fcatalog%2F&dataset=<exact-dataset-id>
 ```
 
 ## Keep the download small and predictable
@@ -328,7 +328,7 @@ folder with correct CORS headers (including range requests), then link to the
 encoded folder and dataset:
 
 ```text
-https://www.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fcatalog%2F&dataset=study-a
+https://app.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fcatalog%2F&dataset=study-a
 ```
 
 The GitHub shorthand is specific to public GitHub raw content; it is not a

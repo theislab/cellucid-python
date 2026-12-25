@@ -78,7 +78,40 @@ page, in one turn of the page (`takeSnapshot`, `getViewSnapshot`), and only when
   and draws them together.
 
 A new export of a view takes it the same way (`takeViewsWhole`), and a new
-change of the views that waits between two of its steps begins and ends one.
+change of the views that waits between two of its steps begins and ends one,
+as the vector field and the PAGA graph do from the start of their draw until
+it ends or a newer one takes its place, and the smoke while its noise is made
+(`viewer.prepareSmokeNoise`). A change put off to a later frame, as the smoke
+cloud built again of other cells is, hands over what makes it at once: a
+page may draw no frame. A background look's shadow and tints are made of
+the view's cells beside the frames, and so is the color of a tissue's image
+under them, which the gray of the cells with no value is made from. The engine
+also waits until these are of the cells it takes (`viewer.isBackdropBehind`,
+which begins that work if no frame has).
+
+Nothing a figure waits for is a frame. A hidden page draws none, and neither
+does a viewer in a page of another origin that is scrolled out of sight or not
+displayed (a notebook), though `document.visibilityState` calls it visible.
+What is made beside the frames goes on in their place there
+(`assets/js/utils/next-frame.js`): the smoke's noise, a look's shadow, tints and
+sky. `tests/browser/viewer-out-of-sight.spec.mjs` holds a figure of such a
+viewer to the one it gives in sight.
+
+A picture of the screen (`view.picture`, source `screen`) also waits for what
+the frames have still to bring (`viewer.getArrivingIn`): a background that is
+baked or fades in, a vector field until its particles are those of its cells
+and settings. Where the page draws no frame, or stops drawing them meanwhile, it
+is refused (`viewer-draws-nothing`). A figure waits for none of it: it draws the background itself
+and the field as arrows. The screen's sky is as fine as the GPU's speed allows;
+a figure's is always the finest, baked where the figure looks at it
+(`bakeStill`, `rendering/backdrops/backdrop-look-renderer.js`), so two figures
+of one view are the same however busy the machine was.
+
+`tests/browser/switched-pictures.spec.mjs` holds this for every setting the app
+lists: the screen pictured in the same breath as it is changed, and again at
+rest, is the same. A new setting is asked there without a line of its own. A
+figure is asked there of what it waits for: the smoke, a background's shadow,
+tints and sky.
 
 ---
 

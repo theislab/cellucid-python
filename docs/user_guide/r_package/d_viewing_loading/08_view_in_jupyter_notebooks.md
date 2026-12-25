@@ -23,9 +23,9 @@ the web app opens.
 - The R packages **IRkernel** and **IRdisplay** (`install.packages(c("IRkernel", "IRdisplay"))`).
 - The Python package **anywidget** where the notebook *server* runs
   (`pip install anywidget`): the viewer is a notebook widget, the same one
-  cellucid-python's `show_anndata()` shows, and the notebook's widget support
+  `cellucid-python`'s `show_anndata()` shows, and the notebook's widget support
   draws it. VS Code and Colab bring their own.
-- A browser that can load `https://www.cellucid.com` (the app itself; your
+- A browser that can load `https://app.cellucid.com` (the app itself; your
   data does not go there). Name a copy you host with
   `web_source_url = "https://…"`.
 
@@ -95,7 +95,7 @@ taller.
 A cell run again replaces its output, so the viewer it showed before is
 stopped: the object's matrices it held, its memoized arrays and its chunk
 cache are let go (an object reassigned after `NormalizeData()` would
-otherwise stay in memory beside the new one), as cellucid-python stops the
+otherwise stay in memory beside the new one), as `cellucid-python` stops the
 viewer a re-run cell replaced. A viewer that another cell shows too stays.
 The cell is known by the id JupyterLab, Notebook 7 and VS Code send with each
 run; where none is sent, viewing a dataset again stops the earlier viewer of
@@ -154,7 +154,7 @@ manager loads the widget from jsDelivr and talks to R over the kernel's
 comms, exactly as for a Python widget. The project has checked the messages
 R sends, not Colab itself. If no viewer appears: write the data with
 `cellucid_prepare(data = seu, out_path = "seu.zarr.zip", format = "zarr.zip")`,
-download it, and open it at www.cellucid.com (**Open… › File…**), or use
+download it, and open it at app.cellucid.com (**Open… › File…**), or use
 Python in a Colab notebook (`cellucid.show_anndata("seu.zarr.zip")`).
 
 The full matrix, for Python too: {doc}`../../python_package/e_jupyter_hooks/03_supported_environments_matrix`.

@@ -1,6 +1,6 @@
 """The web app a viewer of this package serves: one published build of it, kept on this computer.
 
-The web app's address (https://www.cellucid.com) publishes, beside the app, the
+The web app's address (https://app.cellucid.com) publishes, beside the app, the
 list of the build's files (``cellucid-web-assets.json``: each path with its
 SHA-256, length and media type). A start asks for that list, and fetches of the
 build what the app needs with no network: the page and the files the build
@@ -104,7 +104,7 @@ WEB_APP_WAITING = "Waiting for {source}: it has sent nothing for {seconds} secon
 WEB_APP_SILENT = "it sent nothing for {seconds} seconds"
 WEB_APP_UNAVAILABLE = "The Cellucid web app could not be downloaded from {source} ({reason}), and {cache}. {then}"
 WEB_APP_NOT_PUBLISHED = (
-    "The web app of cellucid {version} is not published at {source} yet ({reason}). Try again in a few minutes."
+    "The web app of Cellucid {version} is not published at {source} yet ({reason}). Try again in a few minutes."
 )
 WEB_APP_NOT_KEPT = "{cache_dir} holds no copy of it"
 WEB_APP_PART_KEPT = "{cache_dir} holds {files} of its {all} files so far"
@@ -339,7 +339,7 @@ def parse_web_inventory(payload: bytes) -> WebInventory:
     if raw["version"] != 1:
         raise WebCacheError(
             "web-inventory-version",
-            f"The list of the web app's files is of version {raw['version']}, and this cellucid reads version 1: update cellucid"
+            f"The list of the web app's files is of version {raw['version']}, and this Cellucid reads version 1: update the package"
         )
     build_id, listed, pages = (raw.get(key) for key in ("build_id", "assets", "pages_without_isolation_headers"))
     if not isinstance(build_id, str) or not build_id or not isinstance(listed, list) or not isinstance(pages, list):

@@ -40,7 +40,7 @@ If your dataset lives on another machine, use **server mode** ({doc}`04_server_t
 
 ## Fast Path (Wet Lab Friendly)
 
-1) Open [Cellucid](https://www.cellucid.com/).
+1) Open [Cellucid](https://app.cellucid.com/).
 2) In the window it begins with, press **Open a file…** or **Open a folder…**.
    With a dataset open, the same two are in the left sidebar: **Session › Open
    data › Open…**, then **File…** or **Folder…**.
@@ -120,9 +120,9 @@ opens it again:
   and when it was last opened), or press **Open** or **Continue** in
   **All…**.
 - **When you come back**, or reload the page, and it was the last dataset you
-  opened: it opens by itself behind the start window, with your work on it,
-  where the browser still lets Cellucid read it. Otherwise it is the first in
-  the window's list, and one click opens it.
+  opened: it opens by itself, with your work on it, where the browser still lets
+  Cellucid read it. Otherwise it is the first in the empty viewer's list, and one
+  click opens it.
 - **Loading a session saved on it** (**State › Session › Open… › Open a session file…**) opens
   it, then applies the session. When the browser still lets Cellucid read the
   file, this needs no click; otherwise the session offers **Reopen
@@ -205,7 +205,7 @@ files … Drag the folder onto the page, or open its .zarr.zip." In Safari:
 - See {doc}`../i_vector_field_velocity/index`.
 
 ```{figure} ../../../_static/screenshots/web_app/app-overview-cell-type.png
-:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 3D embedding fills the canvas in the matching colors.
+:alt: The whole Cellucid window with the Pancreas sample colored by cell_type: the sidebar shows Coloring and filtering with the categorical field selected and its eight-row legend, and the 2D embedding fills the canvas in the matching colors.
 :width: 1440px
 
 A loaded dataset in Cellucid: the sidebar controls the active view while the categorical legend maps directly to the colored points.

@@ -1,13 +1,28 @@
 name: Python package
 
+# A push runs every supported Python on Linux, three on Windows and one on
+# macOS. A pull request, the nightly and a run by hand (Actions > Run workflow)
+# run three on macOS too: GitHub gives the organization five Macs at once, and
+# the web app, pushed with the packages, needs them (docs: Python package >
+# developer docs > Testing and CI).
 on:
   push:
     branches: ["main"]
   pull_request:
+  # Before cellucid-r's nightly and the web app's, which take Macs too.
+  schedule:
+    - cron: "37 1 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push of a branch ends the run of the older one, and a pull request's
+# newer commit the run of its older. The nightly and a run by hand are groups of
+# their own: no run ends them, and they end none.
+concurrency:
+  group: python-package-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -17,30 +32,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        exclude:
+          - {os: windows-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
         include:
-          - os: ubuntu-latest
-            python: "3.11"
-          - os: ubuntu-latest
-            python: "3.12"
-          - os: ubuntu-latest
-            python: "3.13"
-            # This cell installs R and runs the tests that ask cellucid-r
-            # (tests/_r_package.py), which skip in the others.
-            r: true
-          - os: ubuntu-latest
-            python: "3.14"
-          - os: macos-latest
-            python: "3.11"
-          - os: macos-latest
-            python: "3.12"
-          - os: macos-latest
-            python: "3.14"
-          - os: windows-latest
-            python: "3.11"
-          - os: windows-latest
-            python: "3.12"
-          - os: windows-latest
-            python: "3.14"
+          # The Mac of a push. Where macOS is in the list above, this cell is
+          # one of them already, and GitHub adds no second.
+          - {os: macos-latest, python: "3.12"}
+          # This cell installs R and runs the tests that ask cellucid-r
+          # (tests/_r_package.py), which skip in the others.
+          - {os: ubuntu-latest, python: "3.13", r: true}
 
     # This repository is checked out beside its siblings (cellucid-r and the
     # web app), as the workspace holds them locally, so the tests that compare
@@ -156,12 +159,29 @@ jobs:
           dependencies: '"hard"'
           extra-packages: any::pkgload
 
+      # A test that stands still is ended, and the run goes on to say what
+      # failed. What failed runs again alone, up to twice, and is red only if it
+      # never passes (`tests/_second_tries.py`); the last job names what then
+      # passed. A crash, the time limit and a file that is not collected are red
+      # at once.
       - name: Run the complete test suite
-        # A test that stands still is ended, and the run goes on to say what failed.
+        env:
+          CELLUCID_SECOND_TRIES: "1"
+          CELLUCID_CI_PART: ${{ matrix.os }} / Python ${{ matrix.python }}
         run: python -m pytest -o faulthandler_exit_on_timeout=true
 
+      - name: Upload the record of second tries
+        continue-on-error: true
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: second-tries-${{ strategy.job-index }}
+          path: cellucid-python/test-results/second-tries/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Check source and tests
-        run: python -m ruff check src tests
+        run: python -m ruff check src tests scripts/validate_release.py scripts/normalize_sdist.py scripts/whole_run.py
 
       - name: Check package typing
         run: python -m mypy src/cellucid
@@ -175,3 +195,53 @@ jobs:
           python scripts/normalize_sdist.py dist
           python scripts/validate_release.py --sdist dist
           python -m twine check --strict dist/*
+
+  # The tests of all parts that failed and then passed alone, and the red ones,
+  # in one table in the run's summary. The records of the parts are in the web
+  # app's format, and its script joins them. It is never what makes a run red.
+  unstable-tests:
+    name: Unstable tests of the whole run
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Check out the web app's script
+        uses: actions/checkout@v7
+        with:
+          repository: theislab/cellucid
+          ref: main
+          filter: blob:none
+          sparse-checkout: |
+            assets/js/utils/
+            scripts/
+
+      - name: Fetch the parts' records
+        uses: actions/download-artifact@v8
+        with:
+          pattern: second-tries-*
+          path: test-results/second-tries
+
+      - name: Join the parts' records
+        id: joined
+        run: node scripts/report-second-tries.mjs --whole-run
+
+      # Read over the newest runs by the web app's
+      # `scripts/list-unstable-tests.py --repository cellucid-python`.
+      - name: Upload the joined record
+        uses: actions/upload-artifact@v7
+        with:
+          name: whole-run-tests
+          path: test-results/whole-run-tests.json
+          retention-days: 30
+
+      # Its name is what a release asks for (`scripts/whole_run.py`): before
+      # one, a test that failed is seen, and the release tests the commit itself.
+      - name: Say to a release that a test failed first
+        if: steps.joined.outputs.unstable != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unstable-tests
+          path: test-results/whole-run-tests.json
+          retention-days: 30

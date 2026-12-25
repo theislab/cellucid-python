@@ -274,8 +274,8 @@ notebook, a terminal) it is printed at the end of the next cell you run, else as
 soon as it arrives:
 
 ```text
-[cellucid] viewer.color_by(...) did not take effect in the viewer: There is no field "cell_typ"; fields like it: cell_type.
-[cellucid] The viewer is unchanged. Handle this in code with @viewer.on_command_error.
+[Cellucid] viewer.color_by(...) did not take effect in the viewer: There is no field "cell_typ"; fields like it: cell_type.
+[Cellucid] The viewer is unchanged. Handle this in code with @viewer.on_command_error.
 ```
 
 Registering a hook takes the report over and silences that notice, so the

@@ -43,7 +43,7 @@ button asks first.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/connect-remote-server.png
-:alt: The Link or server bar holding the address of a cellucid serve server on this computer, with one line under it reading Server, the server's address and a compact Disconnect button.
+:alt: The Link or server bar holding the address of a Cellucid server on this computer, with one line under it reading Server, the server's address and a compact Disconnect button.
 :width: 496px
 
 The **Link or server** bar connected to a running `cellucid serve`: the bar

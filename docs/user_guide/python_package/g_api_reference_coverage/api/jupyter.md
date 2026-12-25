@@ -157,7 +157,7 @@ saved session's histories to the viewer's history.
    background. Nothing binds a port.
 2. A {class}`~cellucid.jupyter.Widget` is shown. Its output frames the
    Cellucid app, which your browser loads from `web_source_url`
-   (`https://www.cellucid.com` by default).
+   (`https://app.cellucid.com` by default).
 3. The app asks the widget for its credentials and a private channel, reads
    the dataset through it (the kernel answers each request from the dataset)
    and opens the viewer channel through it: commands go to the viewer and
@@ -234,7 +234,7 @@ Likely causes:
   network), or that address is not a Cellucid build that can be embedded.
 
 Fix:
-- Check that `https://www.cellucid.com` opens in the same browser, or host a
+- Check that `https://app.cellucid.com` opens in the same browser, or host a
   copy and pass `web_source_url=`.
 
 ---

@@ -237,7 +237,7 @@ embedding: that PCA is the dataset's latent space, which Cellucid does not
 list as an embedding on its own.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/official-01-sample-state-applied.png
-:alt: The whole application window shortly after the Pancreas built-in sample was chosen, showing the embedding colored by cell type in a 3-D orbit view on the Studio (light) background, with the sidebar beside it.
+:alt: The whole application window shortly after the Pancreas built-in sample was chosen, showing the 2D embedding colored by cell type on the Studio (light) background, with the sidebar beside it.
 :width: 1440px
 
 The Pancreas sample moments after it was chosen. Nothing was clicked beyond

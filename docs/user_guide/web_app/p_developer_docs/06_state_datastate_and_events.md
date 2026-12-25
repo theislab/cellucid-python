@@ -337,11 +337,14 @@ dimension. Cellucid tracks them via:
   centroids are let go (`dropLayoutCentroids`).
 - `state/managers/views-change.js`: a change of what the views show that takes
   several turns (a section turned over, a computed embedding replaced, a data
-  mapping applied, a state put back, the open cells grown) says so for as long
-  as it lasts (`beginViewsChange`): between two of its steps the state already
-  says what a view does not draw yet. Code that reads the state and what the
-  viewer presents together, as a figure does, takes both in one turn through
-  `takeViewsWhole`.
+  mapping applied, a state put back, the open cells grown, the neighbor edges
+  switched on and read, the smoke's noise made) says so for as long as it
+  lasts (`beginViewsChange`): between two of its steps the state already says
+  what a view does not draw yet. One that is only put off to a quieter frame
+  (the smoke cloud built again after a filter) says how it is made at once, so
+  whoever takes the views waits for no frame. Code that reads the state and
+  what the viewer presents together, as a figure does, takes both in one turn
+  through `takeViewsWhole`.
 - `state.getEnabledRepresentations()` lists what the picker offers, and
   `state.getDataMapping()` / `state.applyDataMapping()`
   (`state/managers/mapping-manager.js`) read and change the mapping.
@@ -573,6 +576,8 @@ In the browser console:
 - `window._cellucidViewer` gives you the viewer.
 - `window._cellucidActions` gives you the page's action dispatcher
   (`dispatch` a step as a person's control does).
+- `window._cellucidViewsSteady()` gives `null` while every view is whole, else a
+  promise of the end of the changes under way.
 - `window._cellucidMemory()` reports the memory model: each share's budget and
   what it holds, and the working set by part.
 

@@ -79,7 +79,7 @@ decides which, by the same rules every time:
 | A web address ending in a file or store name Cellucid reads (`.h5ad`, `.h5mu`, `.loom`, `.h5`, `.rds`, `.rda`, `.zip`, `.zarr`) or `datasets.json`, or one with a `?query` or `#fragment` | That file, store or catalog |
 | `http://localhost:8765` (this computer, no path) | The server |
 | The address of a session file, in any of these forms (`…/figure2.cellucid-session`) | That session, with the dataset it was saved on ({ref}`a-link-that-opens-a-session`) |
-| The link of a Cellucid page (`https://www.cellucid.com/?data=…`) | Nothing: the bar names the address that page opens, and you paste that one |
+| The link of a Cellucid page (`https://app.cellucid.com/?data=…`) | Nothing: the bar names the address that page opens, and you paste that one |
 | Any other web address | A server if one answers there (Cellucid asks its `/_cellucid/health` endpoint), otherwise the folder of datasets or the file at that address |
 
 While something is connected, a line under the bar names it (**Server** or
@@ -167,7 +167,7 @@ carries the link (`?data=…`), so it is also what you would share.
 
 "Opening reads" is how much of the file Cellucid fetched to show its first
 view: what the **Dataset** box said when the first cells were drawn, in
-Chromium on www.cellucid.com (reads the opening still had on their way are
+Chromium on app.cellucid.com (reads the opening still had on their way are
 not counted); the rest is read only when a view needs it (showing a gene,
 switching an embedding). An R object is read whole, once, and kept in this
 browser; a MatrixMarket sample's cells are drawn from its lists and tables,
@@ -180,20 +180,20 @@ working, the [link checker](#open-from-link-checking) says which.
 ### CELLxGENE
 
 Census copies of the 2025-11-10 release. An **Explore** link works too:
-[this one](https://www.cellucid.com/?data=https%3A%2F%2Fcellxgene.cziscience.com%2Fe%2Fa49d9109-1d0c-4b36-8139-19aa9a83428c.cxg%2F)
+[this one](https://app.cellucid.com/?data=https%3A%2F%2Fcellxgene.cziscience.com%2Fe%2Fa49d9109-1d0c-4b36-8139-19aa9a83428c.cxg%2F)
 opens the first row.
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Healthy human liver: lymphocytes | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=cellxgene:a49d9109-1d0c-4b36-8139-19aa9a83428c) |
-| Tabula Sapiens: neural | Python | 2,685 | 122 MB | 2.1 MB | [Open](https://www.cellucid.com/?data=cellxgene:6e4acdae-59ef-452b-a6d4-260cba368586) |
-| Human Brain Cell Atlas: hippocampus, rostral CA3 | Python | 8,077 | 106 MB | 1.5 MB | [Open](https://www.cellucid.com/?data=cellxgene:d5452b83-7c3d-4d7c-ab7a-c7fece7196c5) |
-| Human Immune Health Atlas: other cells | Python | 10,937 | 56 MB | 2.0 MB | [Open](https://www.cellucid.com/?data=cellxgene:81ffdcd6-3f04-40bc-8bb0-9748f4ffe576) |
-| Tabula Sapiens: mammary | Python | 30,936 | 1.2 GB | 2.4 MB | [Open](https://www.cellucid.com/?data=cellxgene:2ba40233-8576-4dec-a5f1-2adfa115e2dc) |
-| Foveal and parafoveal retina | Python | 34,323 | 252 MB | 1.8 MB | [Open](https://www.cellucid.com/?data=cellxgene:f5be9ed2-5d41-4a52-91e4-4ff24ff84900) |
-| Tabula Sapiens: thymus | Python | 42,729 | 1.6 GB | 2.6 MB | [Open](https://www.cellucid.com/?data=cellxgene:0ced5e76-6040-47ff-8a72-93847965afc0) |
-| Krasnow Lab Human Lung Cell Atlas, 10x | Python | 65,662 | 569 MB | 1.8 MB | [Open](https://www.cellucid.com/?data=cellxgene:8c42cfd0-0b0a-46d5-910c-fc833d83c45e) |
-| Pancreas, harmonized across studies | Python | 121,916 | 915 MB | 2.1 MB | [Open](https://www.cellucid.com/?data=cellxgene:31f657dc-1875-4c4b-a5ca-ce63b3ef3a82) |
+| Healthy human liver: lymphocytes | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://app.cellucid.com/?data=cellxgene:a49d9109-1d0c-4b36-8139-19aa9a83428c) |
+| Tabula Sapiens: neural | Python | 2,685 | 122 MB | 2.1 MB | [Open](https://app.cellucid.com/?data=cellxgene:6e4acdae-59ef-452b-a6d4-260cba368586) |
+| Human Brain Cell Atlas: hippocampus, rostral CA3 | Python | 8,077 | 106 MB | 1.5 MB | [Open](https://app.cellucid.com/?data=cellxgene:d5452b83-7c3d-4d7c-ab7a-c7fece7196c5) |
+| Human Immune Health Atlas: other cells | Python | 10,937 | 56 MB | 2.0 MB | [Open](https://app.cellucid.com/?data=cellxgene:81ffdcd6-3f04-40bc-8bb0-9748f4ffe576) |
+| Tabula Sapiens: mammary | Python | 30,936 | 1.2 GB | 2.4 MB | [Open](https://app.cellucid.com/?data=cellxgene:2ba40233-8576-4dec-a5f1-2adfa115e2dc) |
+| Foveal and parafoveal retina | Python | 34,323 | 252 MB | 1.8 MB | [Open](https://app.cellucid.com/?data=cellxgene:f5be9ed2-5d41-4a52-91e4-4ff24ff84900) |
+| Tabula Sapiens: thymus | Python | 42,729 | 1.6 GB | 2.6 MB | [Open](https://app.cellucid.com/?data=cellxgene:0ced5e76-6040-47ff-8a72-93847965afc0) |
+| Krasnow Lab Human Lung Cell Atlas, 10x | Python | 65,662 | 569 MB | 1.8 MB | [Open](https://app.cellucid.com/?data=cellxgene:8c42cfd0-0b0a-46d5-910c-fc833d83c45e) |
+| Pancreas, harmonized across studies | Python | 121,916 | 915 MB | 2.1 MB | [Open](https://app.cellucid.com/?data=cellxgene:31f657dc-1875-4c4b-a5ca-ce63b3ef3a82) |
 
 A CELLxGENE file lists its genes by Ensembl id, with the symbols in
 `var['feature_name']`: the genes open named by their ids, and choosing
@@ -202,7 +202,7 @@ symbols (see [Gene names](13_data_mapping.md)). Its matrix is stored cell by cel
 so the first gene reads every cell's entries; its notification says how much
 before it starts, and can be canceled. For an atlas such as the Human Lung
 Cell Atlas
-([`cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479`](https://www.cellucid.com/?data=cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479):
+([`cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479`](https://app.cellucid.com/?data=cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479):
 2,282,447 cells, 4.0 billion stored values, 21.9 GB) that is several
 gigabytes of indices; a subsample of the cells reads a share of them (see
 {doc}`../n_benchmarking_performance/06_edge_cases_performance`). What is
@@ -218,16 +218,16 @@ the dataset carries that file's name (a Figshare item does the same).
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Day 3 Session 4: processed Scanpy AnnData (record 13255338) | Python | 624 | 8 MB | 1.2 MB | [Open](https://www.cellucid.com/?data=zenodo:13255338/processedScanpyAnndata.h5ad) |
-| Uninfected fibroblasts, RNA velocity (record 7608772) | Python | 1,545 | 193 MB | 1.6 MB | [Open](https://www.cellucid.com/?data=zenodo:7608772/uninfected_fibroblast.h5ad) |
-| AML atlas (record 15713160) | Python | 1,732 | 1.2 GB | 2.2 MB | [Open](https://www.cellucid.com/?data=zenodo:15713160/AML_Atlas.h5ad) |
-| Unwounded skin fibroblasts, integrated (record 10198892) | Python | 7,559 | 105 MB | 6.6 MB | [Open](https://www.cellucid.com/?data=zenodo:10198892/unwounded_fibroblast_merged.h5ad) |
-| Bradyzoite heterogeneity, with a 3D embedding (record 23288289) | Python | 8,057 | 15 MB | 1.1 MB | [Open](https://www.cellucid.com/?data=zenodo:23288289) |
-| Ankylosing spondylitis T cells, TCR-DeepInsight (record 12741480) | Python | 15,065 | 22 MB | 3.7 MB | [Open](https://www.cellucid.com/?data=zenodo:12741480/Yi_2023_Ankylosing_Spondylitis.h5ad) |
-| Kang et al. 2018 PBMC, IFN-β (record 10850398) | Python | 24,562 | 264 MB | 9.9 MB | [Open](https://www.cellucid.com/?data=zenodo:10850398/kang18_counts_25k.h5ad) |
-| Liao et al. 2020 COVID-19 BALF (record 10850398) | Python | 65,792 | 828 MB | 37 MB | [Open](https://www.cellucid.com/?data=zenodo:10850398/liao20_sub.h5ad) |
-| Human embryo at Carnegie stage 9, annotated; written by anndata 0.7 (record 14730926) | Python | 2,150 | 17 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=zenodo:14730926/cs9_scRNA_annotation.h5ad) |
-| Mast cells across mouse organs, a Seurat object with three assays (record 8071138) | R | 371 | 20 MB | 19 MB, once | [Open](https://www.cellucid.com/?data=zenodo:8071138/Mice_Mast_cells.Rds) |
+| Day 3 Session 4: processed Scanpy AnnData (record 13255338) | Python | 624 | 8 MB | 1.2 MB | [Open](https://app.cellucid.com/?data=zenodo:13255338/processedScanpyAnndata.h5ad) |
+| Uninfected fibroblasts, RNA velocity (record 7608772) | Python | 1,545 | 193 MB | 1.6 MB | [Open](https://app.cellucid.com/?data=zenodo:7608772/uninfected_fibroblast.h5ad) |
+| AML atlas (record 15713160) | Python | 1,732 | 1.2 GB | 2.2 MB | [Open](https://app.cellucid.com/?data=zenodo:15713160/AML_Atlas.h5ad) |
+| Unwounded skin fibroblasts, integrated (record 10198892) | Python | 7,559 | 105 MB | 6.6 MB | [Open](https://app.cellucid.com/?data=zenodo:10198892/unwounded_fibroblast_merged.h5ad) |
+| Bradyzoite heterogeneity, with a 3D embedding (record 23288289) | Python | 8,057 | 15 MB | 1.1 MB | [Open](https://app.cellucid.com/?data=zenodo:23288289) |
+| Ankylosing spondylitis T cells, TCR-DeepInsight (record 12741480) | Python | 15,065 | 22 MB | 3.7 MB | [Open](https://app.cellucid.com/?data=zenodo:12741480/Yi_2023_Ankylosing_Spondylitis.h5ad) |
+| Kang et al. 2018 PBMC, IFN-β (record 10850398) | Python | 24,562 | 264 MB | 9.9 MB | [Open](https://app.cellucid.com/?data=zenodo:10850398/kang18_counts_25k.h5ad) |
+| Liao et al. 2020 COVID-19 BALF (record 10850398) | Python | 65,792 | 828 MB | 37 MB | [Open](https://app.cellucid.com/?data=zenodo:10850398/liao20_sub.h5ad) |
+| Human embryo at Carnegie stage 9, annotated; written by anndata 0.7 (record 14730926) | Python | 2,150 | 17 MB | 1.3 MB | [Open](https://app.cellucid.com/?data=zenodo:14730926/cs9_scRNA_annotation.h5ad) |
+| Mast cells across mouse organs, a Seurat object with three assays (record 8071138) | R | 371 | 20 MB | 19 MB, once | [Open](https://app.cellucid.com/?data=zenodo:8071138/Mice_Mast_cells.Rds) |
 
 ### Figshare
 
@@ -238,10 +238,10 @@ S3.
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| scverse tutorial data: PBMC 3k, processed (item 22577536) | Python | 2,638 | 100 MB | 0.9 MB | [Open](https://www.cellucid.com/?data=figshare:22577536) |
-| Scanpy tutorial: PBMC 3k (item 16447278) | Python | 2,638 | 32 MB | 1.4 MB | [Open](https://www.cellucid.com/?data=figshare:16447278) |
-| Scanpy tutorial: trajectory, version 2, by its DOI (item 16540047) | Python | 2,730 | 12 MB | 1.0 MB | [Open](https://www.cellucid.com/?data=10.6084%2Fm9.figshare.16540047.v2) |
-| Squidpy tutorial: Visium mouse brain (item 16566057) | Python | 704 | 28 MB | 6.2 MB | [Open](https://www.cellucid.com/?data=figshare:16566057) |
+| scverse tutorial data: PBMC 3k, processed (item 22577536) | Python | 2,638 | 100 MB | 0.9 MB | [Open](https://app.cellucid.com/?data=figshare:22577536) |
+| Scanpy tutorial: PBMC 3k (item 16447278) | Python | 2,638 | 32 MB | 1.4 MB | [Open](https://app.cellucid.com/?data=figshare:16447278) |
+| Scanpy tutorial: trajectory, version 2, by its DOI (item 16540047) | Python | 2,730 | 12 MB | 1.0 MB | [Open](https://app.cellucid.com/?data=10.6084%2Fm9.figshare.16540047.v2) |
+| Squidpy tutorial: Visium mouse brain (item 16566057) | Python | 704 | 28 MB | 6.2 MB | [Open](https://app.cellucid.com/?data=figshare:16566057) |
 
 ### Google Drive
 
@@ -268,17 +268,17 @@ formats side by side:
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Healthy human liver: lymphocytes (CELLxGENE) | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=gdrive:1lylTBkM-sOjKMsA2gve3gKzcrI3XIyVQ) |
-| Tabula Sapiens: thymus (CELLxGENE) | Python | 42,729 | 1.7 GB | 9 MB | [Open](https://www.cellucid.com/?data=gdrive:1tWxN8Ls8Ars8yQ7YYlQ1t-C6FmHXCivF) |
-| Pancreas endocrinogenesis, Cellucid-ready Zarr ZIP |  | 3,696 | 3.8 MB | 0.8 MB | [Open](https://www.cellucid.com/?data=gdrive:1YHfT0PYXbcOqmBnT8xcdSLOYgrl-aqnR) |
-| Pancreas endocrinogenesis, Loom | Python | 3,696 | 5.9 MB | 0.8 MB | [Open](https://www.cellucid.com/?data=gdrive:1yVD9HcN6dFIlhWhMmDiv2U8P_e1PF4El) |
-| Synthetic CITE-seq, MuData (`rna`, `prot`) | Python | 60 | 0.1 MB | 0.1 MB | [Open](https://www.cellucid.com/?data=gdrive:1LvugT8VSn2ZAeqHFy2fEyWEySp6gOVLT) |
-| Pancreas endocrinogenesis, Seurat v5 `.rds` | R | 3,696 | 9.8 MB | 9.4 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1Mat7COHtWTvoiIlI6xeR3NxSq53UqvnP) |
-| Pancreas endocrinogenesis, Seurat v5 `.RData` | R | 3,696 | 9.8 MB | 9.4 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1yxS0L0LfqJXyzzhMI13ewdQWfIzzIgWp) |
-| Pancreas endocrinogenesis, SingleCellExperiment `.rds` | R | 3,696 | 5.4 MB | 5.4 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1Nw1PYY4WE4dUnfdhxpV9nEy2nboQMT3X) |
-| Mast cells across mouse organs, Seurat with three assays (Zenodo 8071138) | R | 371 | 20 MB | 20 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1A3UVhxjBjUJfD5hWRp5K1yAQo4Vk0RVc) |
+| Healthy human liver: lymphocytes (CELLxGENE) | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://app.cellucid.com/?data=gdrive:1lylTBkM-sOjKMsA2gve3gKzcrI3XIyVQ) |
+| Tabula Sapiens: thymus (CELLxGENE) | Python | 42,729 | 1.7 GB | 9 MB | [Open](https://app.cellucid.com/?data=gdrive:1tWxN8Ls8Ars8yQ7YYlQ1t-C6FmHXCivF) |
+| Pancreas endocrinogenesis, Cellucid-ready Zarr ZIP |  | 3,696 | 3.8 MB | 0.8 MB | [Open](https://app.cellucid.com/?data=gdrive:1YHfT0PYXbcOqmBnT8xcdSLOYgrl-aqnR) |
+| Pancreas endocrinogenesis, Loom | Python | 3,696 | 5.9 MB | 0.8 MB | [Open](https://app.cellucid.com/?data=gdrive:1yVD9HcN6dFIlhWhMmDiv2U8P_e1PF4El) |
+| Synthetic CITE-seq, MuData (`rna`, `prot`) | Python | 60 | 0.1 MB | 0.1 MB | [Open](https://app.cellucid.com/?data=gdrive:1LvugT8VSn2ZAeqHFy2fEyWEySp6gOVLT) |
+| Pancreas endocrinogenesis, Seurat v5 `.rds` | R | 3,696 | 9.8 MB | 9.4 MB, once | [Open](https://app.cellucid.com/?data=gdrive:1Mat7COHtWTvoiIlI6xeR3NxSq53UqvnP) |
+| Pancreas endocrinogenesis, Seurat v5 `.RData` | R | 3,696 | 9.8 MB | 9.4 MB, once | [Open](https://app.cellucid.com/?data=gdrive:1yxS0L0LfqJXyzzhMI13ewdQWfIzzIgWp) |
+| Pancreas endocrinogenesis, SingleCellExperiment `.rds` | R | 3,696 | 5.4 MB | 5.4 MB, once | [Open](https://app.cellucid.com/?data=gdrive:1Nw1PYY4WE4dUnfdhxpV9nEy2nboQMT3X) |
+| Mast cells across mouse organs, Seurat with three assays (Zenodo 8071138) | R | 371 | 20 MB | 20 MB, once | [Open](https://app.cellucid.com/?data=gdrive:1A3UVhxjBjUJfD5hWRp5K1yAQo4Vk0RVc) |
 
-A 10x Cell Ranger `.h5` on Drive ([this one](https://www.cellucid.com/?data=gdrive:1SLdms6shM74UV1leT2dsD--Qqf6X_rW5)) opens, as it does from any host,
+A 10x Cell Ranger `.h5` on Drive ([this one](https://app.cellucid.com/?data=gdrive:1SLdms6shM74UV1leT2dsD--Qqf6X_rW5)) opens, as it does from any host,
 to an empty view: it holds counts and no embedding. The view says that the
 `outs/` folder beside it holds Cell Ranger's projections, and **Make a UMAP**
 computes an embedding in the browser
@@ -289,13 +289,13 @@ repositories that link them:
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| RegVelo tutorial: zebrafish neural crest, preprocessed (theislab/regvelo) | Python | 697 | 42 MB | 0.9 MB | [Open](https://www.cellucid.com/?data=gdrive:1Nzq1F6dGw-nR9lhRLfZdHOG7dcYq7P0i) |
-| ClusterMap: STARmap mouse placenta (wanglab-broad/ClusterMap) | Python | 7,224 | 104 MB | 1.0 MB | [Open](https://www.cellucid.com/?data=gdrive:1DDCowUuZ7PPFUSZsjvSqntWkYJMjf1Na) |
-| RegVelo: Perturb-seq, with PHATE and t-SNE (theislab/regvelo) | Python | 12,393 | 379 MB | 3 MB | [Open](https://www.cellucid.com/?data=gdrive:1CKADDykadX0CLjYGPgc3YXA-AGRSaA1k) |
-| COSG tutorial: SEA-AD middle temporal gyrus, 20,000-cell subsample (genecell/COSG) | Python | 20,000 | 1.7 GB | 8 MB | [Open](https://www.cellucid.com/?data=gdrive:1nH-CRaTQFxJ5pAVpy8_hUQn1nrIcakq2) |
-| CyteType example: Human Lung Cell Atlas core, downsampled (NygenAnalytics/CyteTypeR) | Python | 27,887 | 245 MB | 5 MB | [Open](https://www.cellucid.com/?data=gdrive:13O0dyUnwJKLPm8fncRt597S5hs2COsxx) |
-| Developing human lung (He et al.), its scVI/scANVI integration (theislab/sctram) | Python | 71,650 | 285 MB | 7 MB | [Open](https://www.cellucid.com/?data=gdrive:1Yhd-Nt5kGphZz1bYItJSRSAm-JVxm34J) |
-| scHolography: human skin Visium at low resolution, a Seurat object (YiLab-SC/scHolography) | R | 659 | 12 MB | 12 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1aF0zv5uEHu-42BJQWXtkLy7qrf9ELfq9) |
+| RegVelo tutorial: zebrafish neural crest, preprocessed (theislab/regvelo) | Python | 697 | 42 MB | 0.9 MB | [Open](https://app.cellucid.com/?data=gdrive:1Nzq1F6dGw-nR9lhRLfZdHOG7dcYq7P0i) |
+| ClusterMap: STARmap mouse placenta (wanglab-broad/ClusterMap) | Python | 7,224 | 104 MB | 1.0 MB | [Open](https://app.cellucid.com/?data=gdrive:1DDCowUuZ7PPFUSZsjvSqntWkYJMjf1Na) |
+| RegVelo: Perturb-seq, with PHATE and t-SNE (theislab/regvelo) | Python | 12,393 | 379 MB | 3 MB | [Open](https://app.cellucid.com/?data=gdrive:1CKADDykadX0CLjYGPgc3YXA-AGRSaA1k) |
+| COSG tutorial: SEA-AD middle temporal gyrus, 20,000-cell subsample (genecell/COSG) | Python | 20,000 | 1.7 GB | 8 MB | [Open](https://app.cellucid.com/?data=gdrive:1nH-CRaTQFxJ5pAVpy8_hUQn1nrIcakq2) |
+| CyteType example: Human Lung Cell Atlas core, downsampled (NygenAnalytics/CyteTypeR) | Python | 27,887 | 245 MB | 5 MB | [Open](https://app.cellucid.com/?data=gdrive:13O0dyUnwJKLPm8fncRt597S5hs2COsxx) |
+| Developing human lung (He et al.), its scVI/scANVI integration (theislab/sctram) | Python | 71,650 | 285 MB | 7 MB | [Open](https://app.cellucid.com/?data=gdrive:1Yhd-Nt5kGphZz1bYItJSRSAm-JVxm34J) |
+| scHolography: human skin Visium at low resolution, a Seurat object (YiLab-SC/scHolography) | R | 659 | 12 MB | 12 MB, once | [Open](https://app.cellucid.com/?data=gdrive:1aF0zv5uEHu-42BJQWXtkLy7qrf9ELfq9) |
 
 Any of the link forms Drive gives works the same way: the **Share** link
 (`drive.google.com/file/d/<id>/view?usp=sharing`), `open?id=`, the
@@ -315,31 +315,31 @@ personal OneDrive with "Anyone with the link" (read with a personal account):
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Healthy human liver: lymphocytes (CELLxGENE) | Python | 2,346 | 15 MB | 3 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQABK1r8aMTnTa67w5AFZOXNAfiIHx3QvSPmnViA_x9vfhk) (Microsoft sign-in needed) |
-| Foveal and parafoveal retina (CELLxGENE) | Python | 34,323 | 264 MB | 5 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQBJiL1OCpqBRpC9Ug346BYlAT_1bXWFDRKXWMnwsqaoOU0) (Microsoft sign-in needed) |
-| Pancreas endocrinogenesis, Cellucid-ready Zarr ZIP |  | 3,696 | 3.8 MB | 0.3 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQCvOqEz5Nm8SJ5aMbRRicVuATbYzopTeG1Q8WRuZBC0Sxw) (Microsoft sign-in needed) |
-| Pancreas endocrinogenesis, Loom | Python | 3,696 | 5.9 MB | 1.5 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQB83DYmO8VfR53u9on1M6KrAeNbQF9uHDun_0IJZJB8sys) (Microsoft sign-in needed) |
-| Synthetic CITE-seq, MuData (`rna`, `prot`) | Python | 60 | 0.1 MB | 0.1 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQCuSSGLF9jVRKAXzNh7YO0wAbgx7nWyYrdVI585JwBmrAs) (Microsoft sign-in needed) |
-| Pancreas endocrinogenesis, Seurat v5 `.rds` | R | 3,696 | 9.8 MB | 9.8 MB, once | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQBifyr0Gm5eTZjx_Zyfh34CAUSaMW68VGPj-o_YTzmsMhg) (Microsoft sign-in needed) |
-| Pancreas endocrinogenesis, Seurat v5 `.RData` | R | 3,696 | 9.8 MB | 9.8 MB, once | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQAizMaHYAdxRojZpIlItUejAf5N3Qcv9rY6GTqPbK1ZWJ0) (Microsoft sign-in needed) |
-| Pancreas endocrinogenesis, SingleCellExperiment `.rds` | R | 3,696 | 5.4 MB | 5.4 MB, once | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQDYps4oi-SqQp3FXeAodLdjAcdFfTlmEuHRFwbHdtbb4kw) (Microsoft sign-in needed) |
-| Mast cells across mouse organs, Seurat with three assays (Zenodo 8071138) | R | 371 | 20 MB | 20 MB, once | [Open](https://www.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQDSAf3ha2nmT7bM51LKKpXDAeRit-YJFLvG8_36ytt_x9I) (Microsoft sign-in needed) |
+| Healthy human liver: lymphocytes (CELLxGENE) | Python | 2,346 | 15 MB | 3 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQABK1r8aMTnTa67w5AFZOXNAfiIHx3QvSPmnViA_x9vfhk) (Microsoft sign-in needed) |
+| Foveal and parafoveal retina (CELLxGENE) | Python | 34,323 | 264 MB | 5 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQBJiL1OCpqBRpC9Ug346BYlAT_1bXWFDRKXWMnwsqaoOU0) (Microsoft sign-in needed) |
+| Pancreas endocrinogenesis, Cellucid-ready Zarr ZIP |  | 3,696 | 3.8 MB | 0.3 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQCvOqEz5Nm8SJ5aMbRRicVuATbYzopTeG1Q8WRuZBC0Sxw) (Microsoft sign-in needed) |
+| Pancreas endocrinogenesis, Loom | Python | 3,696 | 5.9 MB | 1.5 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQB83DYmO8VfR53u9on1M6KrAeNbQF9uHDun_0IJZJB8sys) (Microsoft sign-in needed) |
+| Synthetic CITE-seq, MuData (`rna`, `prot`) | Python | 60 | 0.1 MB | 0.1 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQCuSSGLF9jVRKAXzNh7YO0wAbgx7nWyYrdVI585JwBmrAs) (Microsoft sign-in needed) |
+| Pancreas endocrinogenesis, Seurat v5 `.rds` | R | 3,696 | 9.8 MB | 9.8 MB, once | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQBifyr0Gm5eTZjx_Zyfh34CAUSaMW68VGPj-o_YTzmsMhg) (Microsoft sign-in needed) |
+| Pancreas endocrinogenesis, Seurat v5 `.RData` | R | 3,696 | 9.8 MB | 9.8 MB, once | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQAizMaHYAdxRojZpIlItUejAf5N3Qcv9rY6GTqPbK1ZWJ0) (Microsoft sign-in needed) |
+| Pancreas endocrinogenesis, SingleCellExperiment `.rds` | R | 3,696 | 5.4 MB | 5.4 MB, once | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQDYps4oi-SqQp3FXeAodLdjAcdFfTlmEuHRFwbHdtbb4kw) (Microsoft sign-in needed) |
+| Mast cells across mouse organs, Seurat with three assays (Zenodo 8071138) | R | 371 | 20 MB | 20 MB, once | [Open](https://app.cellucid.com/?data=https%3A%2F%2F1drv.ms%2Fu%2Fc%2F479799233e1614b2%2FIQDSAf3ha2nmT7bM51LKKpXDAeRit-YJFLvG8_36ytt_x9I) (Microsoft sign-in needed) |
 
 ### Hugging Face
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Kang et al. IFN-β PBMC counts | Python | 8,000 | 38 MB | 0.9 MB | [Open](https://www.cellucid.com/?data=hf:Nikita1113/tb-science-scrna-kang-ifnb) |
-| PBMC, preprocessed | Python | 17,041 | 431 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=hf:datavil/pbmc3k) |
+| Kang et al. IFN-β PBMC counts | Python | 8,000 | 38 MB | 0.9 MB | [Open](https://app.cellucid.com/?data=hf:Nikita1113/tb-science-scrna-kang-ifnb) |
+| PBMC, preprocessed | Python | 17,041 | 431 MB | 1.3 MB | [Open](https://app.cellucid.com/?data=hf:datavil/pbmc3k) |
 
 ### GEO
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| GSE350831: Flex pilot, annotated | Python | 21,751 | 868 MB | 1.9 MB | [Open](https://www.cellucid.com/?data=geo:GSE350831/GSE350831_Flex_pilot_paper_annotated_bbknn.h5ad) |
-| GSE327505: Saber et al. 2026, processed | Python | 25,651 | 2.1 GB | 1.6 MB | [Open](https://www.cellucid.com/?data=geo:GSE327505) |
-| GSE328433: annotated scRNA-seq, 15 h APF; converted from Seurat by SeuratDisk | Python | 12,187 | 537 MB | 1.2 MB | [Open](https://www.cellucid.com/?data=geo:GSE328433) |
-| GSE336826: zebrafish embryo at 12 hpf, a MatrixMarket sample with its UMAP and cluster tables |  | 4,278 | 161 MB | 154 MB, once | [Open](https://www.cellucid.com/?data=geo:GSE336826/GSM9843410_12hpf_scRNA_matrix.mtx.gz) |
+| GSE350831: Flex pilot, annotated | Python | 21,751 | 868 MB | 1.9 MB | [Open](https://app.cellucid.com/?data=geo:GSE350831/GSE350831_Flex_pilot_paper_annotated_bbknn.h5ad) |
+| GSE327505: Saber et al. 2026, processed | Python | 25,651 | 2.1 GB | 1.6 MB | [Open](https://app.cellucid.com/?data=geo:GSE327505) |
+| GSE328433: annotated scRNA-seq, 15 h APF; converted from Seurat by SeuratDisk | Python | 12,187 | 537 MB | 1.2 MB | [Open](https://app.cellucid.com/?data=geo:GSE328433) |
+| GSE336826: zebrafish embryo at 12 hpf, a MatrixMarket sample with its UMAP and cluster tables |  | 4,278 | 161 MB | 154 MB, once | [Open](https://app.cellucid.com/?data=geo:GSE336826/GSM9843410_12hpf_scRNA_matrix.mtx.gz) |
 
 ### Dropbox
 
@@ -348,9 +348,9 @@ package's sample data, and an older tutorial file.
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Spateo sample: mouse embryo seqFISH | Python | 17,694 | 29 MB | 1.0 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fcm3uw8czhz5hu30%2FseqFISH.h5ad%3Fdl%3D1) |
-| Spateo sample: mouse brain, bin 60 | Python | 7,765 | 70 MB | 1.0 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fc5tu4drxda01m0u%2Fmousebrain_bin60.h5ad%3Fdl%3D1) |
-| Human pancreas, a tutorial file written by anndata 0.6 (compound `obs` and `obsm`) | Python | 14,693 | 176 MB | 3.6 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fqj1jlm9w10wmt0u%2Fpancreas.h5ad%3Fdl%3D1) |
+| Spateo sample: mouse embryo seqFISH | Python | 17,694 | 29 MB | 1.0 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fcm3uw8czhz5hu30%2FseqFISH.h5ad%3Fdl%3D1) |
+| Spateo sample: mouse brain, bin 60 | Python | 7,765 | 70 MB | 1.0 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fc5tu4drxda01m0u%2Fmousebrain_bin60.h5ad%3Fdl%3D1) |
+| Human pancreas, a tutorial file written by anndata 0.6 (compound `obs` and `obsm`) | Python | 14,693 | 176 MB | 3.6 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2Fwww.dropbox.com%2Fs%2Fqj1jlm9w10wmt0u%2Fpancreas.h5ad%3Fdl%3D1) |
 
 ### GitHub
 
@@ -361,20 +361,20 @@ catalog.
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Synthetic cell-type islands, 2D, as a Zarr folder (read through its consolidated metadata) |  | 72 | folder | 17 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr) |
-| The same dataset as an `.h5ad` | Python | 72 | 274 KB | 267 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad) |
-| The same dataset as a Zarr ZIP |  | 72 | 38 KB | 51 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.zarr.zip) |
-| Synthetic CITE-seq, a MuData Zarr folder of two modalities (`rna`, `prot`) |  | 60 | folder | 27 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq.zarr) |
-| The same cells as a Seurat object (assays `RNA`, `ADT`) | R | 60 | 8 KB | 7.8 KB, once | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq-seurat.rds) |
-| A catalog of the five (1D, 2D, 3D, the MuData and the Seurat object; the 1D and 3D ones with velocity on their own embedding), opens on the 2D one |  | 72 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog) |
-| Cellucid's own sample catalog, twelve datasets |  | 560,646 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-datasets/anndata) |
+| Synthetic cell-type islands, 2D, as a Zarr folder (read through its consolidated metadata) |  | 72 | folder | 17 KB | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr) |
+| The same dataset as an `.h5ad` | Python | 72 | 274 KB | 267 KB | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad) |
+| The same dataset as a Zarr ZIP |  | 72 | 38 KB | 51 KB | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.zarr.zip) |
+| Synthetic CITE-seq, a MuData Zarr folder of two modalities (`rna`, `prot`) |  | 60 | folder | 27 KB | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq.zarr) |
+| The same cells as a Seurat object (assays `RNA`, `ADT`) | R | 60 | 8 KB | 7.8 KB, once | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq-seurat.rds) |
+| A catalog of the five (1D, 2D, 3D, the MuData and the Seurat object; the 1D and 3D ones with velocity on their own embedding), opens on the 2D one |  | 72 | folder | — | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog) |
+| Cellucid's own sample catalog, twelve datasets |  | 560,646 | folder | — | [Open](https://app.cellucid.com/?data=gh:theislab/cellucid-datasets/anndata) |
 
 ### Any web address
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Cellucid's sample catalog, from its GitHub Pages folder |  | 560,646 | folder | — | [Open](https://www.cellucid.com/?data=https%3A%2F%2Ftheislab.github.io%2Fcellucid-datasets%2Fanndata%2F) |
-| A CELLxGENE Census file, by its bucket address | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2Fcellxgene-census-public-us-west-2.s3.us-west-2.amazonaws.com%2Fcell-census%2F2025-11-10%2Fh5ads%2Fa49d9109-1d0c-4b36-8139-19aa9a83428c.h5ad) |
+| Cellucid's sample catalog, from its GitHub Pages folder |  | 560,646 | folder | — | [Open](https://app.cellucid.com/?data=https%3A%2F%2Ftheislab.github.io%2Fcellucid-datasets%2Fanndata%2F) |
+| A CELLxGENE Census file, by its bucket address | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://app.cellucid.com/?data=https%3A%2F%2Fcellxgene-census-public-us-west-2.s3.us-west-2.amazonaws.com%2Fcell-census%2F2025-11-10%2Fh5ads%2Fa49d9109-1d0c-4b36-8139-19aa9a83428c.h5ad) |
 
 ## Where the bytes come from
 
@@ -636,7 +636,9 @@ host was last asked.
   whole. A gene that was never read says, when you choose it, *This browser
   holds only part of atlas.h5ad, and this computer is offline.*, and what is on
   screen stays. Where too little is held even to open it, the opening says the
-  same.
+  same, or that this browser *holds no copy of* it where nothing is. On a slow
+  disk the opening takes as long as the browser's storage does, since nothing
+  else has the file, or until the network is back; **Cancel** ends it.
 - **When the network is back** the host is asked by itself, and **Check** asks it
   at once. A host that stays silent for 3 seconds is said not to answer, and
   **Check** can be pressed again; Cellucid goes on asking meanwhile, and takes the
@@ -686,7 +688,9 @@ with the kinds of link it opens.
 | `<provider>` (`<host>`) is not answering (HTTP 500, a server error) for …: a problem on `<provider>`'s side, not with the link or with Cellucid … / … is limiting requests from this network (HTTP 429, too many requests) …: `<provider>`'s own limit … Try again in 30 s, as `<provider>` asks | The host failed on its own side (any HTTP 5xx, or 408), or limits your network (429; the wait it names is said), after Cellucid asked again (NCBI's GEO file service failed so on 2026-10-31) | **Try again** later. To tell an outage, open the host's address in a tab: for GEO, `ftp.ncbi.nlm.nih.gov/geo/README.txt` ({ref}`troubleshooting-host-failing`) |
 | … was not found at `<provider>` (`<host>`) (HTTP 404, not found): the link or record does not exist, or it moved … | Nothing is published at that address (HTTP 404 or 410) | Check the link, or ask its owner whether it moved |
 | This computer is offline, so … cannot be read from `<host>`: the connection on this side … | The browser reports no connection, and keeps no copy to open ({ref}`open-link-with-no-network`) | Connect, then **Try again** |
-| This browser holds only part of …, and this computer is offline / and `<host>` does not answer … | What you opened, or the gene you chose, was never read in this browser | Connect, then open or choose it again |
+| This browser holds only part of … (or no copy of …), and this computer is offline / and `<host>` does not answer … | What you opened, or the gene you chose, was never read in this browser | Connect, then open or choose it again |
+| This browser's storage gives no answer yet to what it holds of …, and this computer is offline / and `<host>` does not answer … | What you chose is not among what the open dataset has read, and the browser's storage does not say within five seconds what else it keeps | Choose it again in a moment, or connect; if it lasts, restart the browser |
+| … This browser's storage gives no answer yet: a copy kept here can be looked for once it does … | The host gives no answer, or serves the file only whole, and the browser's storage has not said within five seconds whether it keeps a copy: the disk is busy, or the storage hangs | Open it again in a moment; if that lasts, restart the browser |
 | Zenodo (zenodo.org) is not answering this site: no answer arrived … / `<host>` stopped answering this site, which it answered before … | No answer a web page may read came: this computer's connection dropped, the host is failing, or it refuses requests from your network for a while. Zenodo, and Google for Drive downloads, answer a network that sent them many requests with an "unusual traffic" page that a web page cannot read. Cellucid asks each request once more, then leaves the file (or the store folder: every object of a Zarr folder counts as one) alone for a second, doubling up to a minute, instead of asking for every part of it. A read of a file or folder that already answered this read's requests waits it out instead (what was read is kept) | Try again later, or let a long read wait; from another network it may open at once |
 | … is not in the Census release … | The CELLxGENE dataset is newer than the Census copy | Download it from CELLxGENE and open the file |
 | A CELLxGENE collection holds several datasets … | You pasted a collection link | Open the collection, choose a dataset, paste its **Explore** link |
@@ -700,10 +704,10 @@ with the kinds of link it opens.
 | This link is a Google Drive folder / a OneDrive folder … | Cellucid opens single files from Drive and OneDrive | Share the file itself (an `.h5ad`, a `.zarr.zip`, or another file Cellucid reads; {doc}`16_private_drive_onedrive`) |
 | This is the address of a OneDrive page, not a link to a file … | You pasted the address of OneDrive's file list, or of a file open in OneDrive | In OneDrive, select the file, **Share**, **Copy link**, and paste that link |
 | Google Drive sends this file only with a Google sign-in for now / Google Drive is not sending this file to this browser without a Google sign-in for now … | Google holds back downloads without a sign-in from a network that made many of them, for a while | **Sign in to Google** and **Select** the file in the picker, or open it again later ({doc}`16_private_drive_onedrive`) |
-| This file is private on Google Drive, or the link is wrong … not configured on this site yet | A private Drive file on a site where Google sign-in is not set up (a copy of the app hosted elsewhere) | Open the link on www.cellucid.com, or download the file and open it with **Open… › File…** |
-| Google Drive is not configured on this site yet / Signing in to Google (Microsoft) is not configured on this site yet | The site has no Google or Microsoft registration: a copy of the app hosted elsewhere | Open the link on www.cellucid.com, or download the file and open it with **Open… › File…** |
-| Google Drive works on a local cellucid serve only on its default port, 8765 … / in a notebook viewer only on port 8765 … / on www.cellucid.com, not on … | Google answers only registered addresses, port included, for public and private files | Start `cellucid serve` without `--port`; for a browser-tab viewer from Python (`AnnDataViewer`, which the message calls a notebook viewer), stop the server holding 8765 (an earlier viewer, a `cellucid serve`) and open it again; or use www.cellucid.com |
-| Microsoft sign-in needs https:// … / cannot reach Cellucid inside another site's page … | A plain `http://` page on another computer, or a viewer embedded in another site | Open Cellucid in its own tab, such as www.cellucid.com |
+| This file is private on Google Drive, or the link is wrong … not configured on this site yet | A private Drive file on a site where Google sign-in is not set up (a copy of the app hosted elsewhere) | Open the link on app.cellucid.com, or download the file and open it with **Open… › File…** |
+| Google Drive is not configured on this site yet / Signing in to Google (Microsoft) is not configured on this site yet | The site has no Google or Microsoft registration: a copy of the app hosted elsewhere | Open the link on app.cellucid.com, or download the file and open it with **Open… › File…** |
+| Google Drive works on a local Cellucid server only on its default port, 8765 … / in a notebook viewer only on port 8765 … / on app.cellucid.com, not on … | Google answers only registered addresses, port included, for public and private files | Start `cellucid serve` without `--port`; for a browser-tab viewer from Python (`AnnDataViewer`, which the message calls a notebook viewer), stop the server holding 8765 (an earlier viewer, a `cellucid serve`) and open it again; or use app.cellucid.com |
+| Microsoft sign-in needs https:// … / cannot reach Cellucid inside another site's page … | A plain `http://` page on another computer, or a viewer embedded in another site | Open Cellucid in its own tab, such as app.cellucid.com |
 | Your Google account cannot open this file / Your Microsoft account cannot open this file … | The file is not shared with the account you signed in with | Ask its owner to share it with that account |
 | Your organization must approve Cellucid … | A work or school account opening a colleague's file, in an organization that lets only administrators grant `Files.Read.All` | Ask your administrator ({doc}`16_private_drive_onedrive`) |
 | Google has limited downloads of this file for now … | Google's per-file download quota | Try later, or ask the owner to share a copy |
@@ -723,12 +727,12 @@ Each refusal can be seen on real published data; paste one of these into the
 ## Checking the links on this page
 
 `docs/_tooling/data-links/check.mjs` in the Python repository opens every
-`https://www.cellucid.com/?data=…` link the documentation publishes, one at a
+`https://app.cellucid.com/?data=…` link the documentation publishes, one at a
 time in a real browser, and prints the dataset each one opened (name, cells,
 what was read) or the message that refused it:
 
 ```sh
-node docs/_tooling/data-links/check.mjs                              # against www.cellucid.com
+node docs/_tooling/data-links/check.mjs                              # against app.cellucid.com
 node docs/_tooling/data-links/check.mjs --app http://127.0.0.1:4173  # against a local build
 node docs/_tooling/data-links/check.mjs --link geo:GSE328433          # a candidate, before publishing it
 ```

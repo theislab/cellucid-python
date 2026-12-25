@@ -325,8 +325,9 @@ else:
 
 class Arrival:
     """One file the page handed to the browser: ``file`` is where the browser
-    wrote it (under a name of its own), ``name`` the page's name for it, and
-    ``whole`` whether all of it arrived (None while it is on its way)."""
+    wrote it (in its own folder, under a name of its own), ``name`` the page's
+    name for it, and ``whole`` whether all of it arrived (None while it is on
+    its way)."""
 
     def __init__(self, page: str, file: Path, name: str) -> None:
         self.page = page
@@ -346,14 +347,19 @@ def _text_of(log: Path) -> str:
 class HiddenBrowser:
     """One unseen browser and the page it shows.
 
-    ``folder`` is an empty folder of this process, removed by whoever made it:
-    the browser's profile is in it, and what the browser says on its error
-    stream.
+    ``folder`` is a folder of this process, removed by whoever made it: the
+    browser's profile is in it, what the browser says on its error stream, and
+    the files the pages hand over. A browser writes a file under one name and
+    moves it to another, and on Windows the first can stay beside the second.
+    So nobody else's folder is named to it: whoever wants a file reads it here
+    once it is whole.
     """
 
     def __init__(self, folder: Path, *, program: Path | None = None) -> None:
         self._program = find_browser() if program is None else program
         self._folder = folder
+        self._files = folder / "files"
+        self._files.mkdir(exist_ok=True)
         self._lock = threading.Lock()
         self._number = 0
         #: Requests not answered yet: number → (answer, whether the page answers it).
@@ -363,7 +369,6 @@ class HiddenBrowser:
         #: The files pages handed over, by the browser's id for each, and who waits for one to end.
         self._arrivals: dict[str, Arrival] = {}
         self._arrived = threading.Condition()
-        self._into: Path | None = None
         #: Set once the browser ended, whoever ended it.
         self.ended = threading.Event()
         #: Set while the page shown last has ended by itself (its process ran out of memory).
@@ -514,10 +519,10 @@ class HiddenBrowser:
             with self._arrived:
                 self._arrived.notify_all()
         elif event == "Browser.downloadWillBegin":
-            # One refused (no folder) begins too, and ends as canceled.
+            # One refused begins too, and ends as canceled.
             said = message["params"]
             with self._arrived:
-                self._arrivals[said["guid"]] = Arrival(said["frameId"], (self._into or self._folder) / said["guid"], said["suggestedFilename"])
+                self._arrivals[said["guid"]] = Arrival(said["frameId"], self._files / said["guid"], said["suggestedFilename"])
         elif event == "Browser.downloadProgress" and message["params"]["state"] != "inProgress":
             with self._arrived:
                 arrival = self._arrivals.get(message["params"]["guid"])
@@ -551,14 +556,11 @@ class HiddenBrowser:
         if failed:
             raise HiddenBrowserError("browser-refused", f"The unseen browser could not load the viewer's page: {failed}")
 
-    def save_into(self, folder: Path | None) -> None:
-        """Where the files the page hands over go from now on; None refuses them."""
-        self._into = folder
-        if folder is None:
-            self.ask("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
-        else:
-            # Named by the browser: the page's names may be taken, and two files may have one.
-            self.ask("Browser.setDownloadBehavior", {"behavior": "allowAndName", "downloadPath": str(folder), "eventsEnabled": True})
+    def take_files(self, taken: bool) -> None:
+        """Whether the files the page hands over are taken from now on, or refused."""
+        # Named by the browser: two files may have one name.
+        how = {"behavior": "allowAndName", "downloadPath": str(self._files)} if taken else {"behavior": "deny"}
+        self.ask("Browser.setDownloadBehavior", {**how, "eventsEnabled": True})
 
     def arrivals(self, count: int | None) -> list[Arrival]:
         """The ``count`` files the page shown handed over, waited for until

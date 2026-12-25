@@ -209,7 +209,7 @@ def _require_web_source_url(value: object) -> str:
         raise ArgumentError(
             "argument-web-source-url",
             "web_source_url must be an exact http(s) address of the Cellucid app without a query, "
-            "fragment or credentials, such as https://www.cellucid.com"
+            "fragment or credentials, such as https://app.cellucid.com"
         )
     return value
 
@@ -400,7 +400,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
     and Databricks alike. :func:`show_anndata` creates one and shows it;
     a ``Widget`` made directly is shown by making it a cell's output.
 
-    The page is the Cellucid app at ``web_source_url`` (https://www.cellucid.com by
+    The page is the Cellucid app at ``web_source_url`` (https://app.cellucid.com by
     default), loaded by the browser; the dataset never leaves this kernel
     except to that page, through the widget.
 
@@ -467,7 +467,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
                 Cellucid reads (:func:`show_anndata` lists them).
             height: Height of the viewer in pixels.
             web_source_url: Where the browser loads the Cellucid app:
-                ``https://www.cellucid.com``, or the address of a copy you
+                ``https://app.cellucid.com``, or the address of a copy you
                 host (no query, fragment or trailing slash).
 
         Every other argument is :func:`show_anndata`'s.

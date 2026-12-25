@@ -570,7 +570,7 @@ class _Job:
         raise ViewerError(
             "viewer-layout-failed",
             f"{self.label} could not be laid out for the viewer: {reason.rstrip('.')}. Once that is mended, serve it again "
-            "(restart cellucid serve, or show the viewer again).",
+            "(restart the Cellucid server, or show the viewer again).",
         ) from self.error
 
 
@@ -2882,7 +2882,7 @@ class PriorityStore:
             if now != version:
                 raise SourceChanged(
                     f"{path.name} changed on disk since the server opened it: serve it again "
-                    "(restart cellucid serve, or show the viewer again) to read it as it is now."
+                    "(restart the Cellucid server, or show the viewer again) to read it as it is now."
                 )
 
     def body(self, key: str) -> StoreBody | None:

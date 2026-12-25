@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 
 # Written here and not read from the installed metadata, whose reader costs every
 # start of the command and every import a tenth of a second.
-__version__ = "0.9.9"  # CELLUCID_VERSION
+__version__ = "0.9.10"  # CELLUCID_VERSION
 
 if TYPE_CHECKING:
     # Type-checking-only re-exports of every name in ``__all__``.

@@ -78,11 +78,13 @@ def sibling_root(repository: str) -> Path | None:
 
 @cache
 def _sparse_checkouts(repository: str) -> dict[str, list[str]]:
-    """The patterns of ``repository`` each workflow here fetches, by the
-    workflow's file name: only those that fetch a part of it."""
+    """The patterns of ``repository`` each workflow here fetches for the
+    tests, by the workflow's file name: only those that fetch a part of it."""
     fetched: dict[str, list[str]] = {}
     for workflow in sorted((REPOSITORY / ".github" / "workflows").glob("*.yml")):
         for job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].values():
+            if not any("python -m pytest" in str(step.get("run")) for step in job.get("steps", ())):
+                continue
             for step in job.get("steps", ()):
                 given = step.get("with") or {}
                 if given.get("repository") == f"theislab/{repository}" and "sparse-checkout" in given:

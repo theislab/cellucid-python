@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 
+import _no_names  # noqa: F401 - no test is told the name of an address
+import _second_tries
 import pytest
 
 # The suite draws (scanpy's plotting functions) and shows nothing. Without a
@@ -77,8 +79,10 @@ def pytest_report_header(config: pytest.Config) -> str | None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """On CI, write each failure at once (:class:`_FailuresAtOnce`). And give
-    each pytest-xdist worker its share of the CPUs for its thread pools.
+    """On CI, write each failure at once (:class:`_FailuresAtOnce`), and where
+    the workflow asks for it, run a failed test again (``_second_tries.py``).
+    And give each pytest-xdist worker its share of the CPUs for its thread
+    pools.
 
     Every library sizes its pool by the CPUs it sees, so each of n workers
     would start one thread per CPU: n times as many threads as CPUs, each test
@@ -93,6 +97,12 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     if os.environ.get("CI"):
         config.pluginmanager.register(_FailuresAtOnce(config))
+    # Taken out of the environment: no worker, and no pytest a test starts, runs anything again.
+    asked = os.environ.pop(_second_tries.SWITCH, "")
+    if asked not in ("", "1"):
+        raise pytest.UsageError(f'{_second_tries.SWITCH} is "1" or unset, not "{asked}"')
+    if asked:
+        config.pluginmanager.register(_second_tries.SecondTries(config))
     workers = len(getattr(config.option, "tx", None) or ())
     if workers == 0:
         return
@@ -101,6 +111,21 @@ def pytest_configure(config: pytest.Config) -> None:
     share = str(max(1, usable_cpu_count() // workers))
     for variable in _THREAD_POOL_VARIABLES:
         os.environ[variable] = share
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_assertrepr_compare() -> Generator[None, list[list[str]], list[list[str]]]:
+    """Explain two unequal values within ``truncation_limit_lines`` and
+    ``truncation_limit_chars`` (``pyproject.toml``) on CI as well.
+
+    There pytest leaves its limits out and compares the two whole, in a time
+    that grows with the cube of their lines: with two files of a few ten KB a
+    test reaches its time limit, and its worker ends without a word of what
+    was unequal. ``-vv`` asks for the whole of it, here as there."""
+    with pytest.MonkeyPatch.context() as patch:
+        for variable in ("CI", "BUILD_NUMBER"):  # what pytest knows CI by
+            patch.delenv(variable, raising=False)
+        return (yield)
 
 
 class _FailuresAtOnce:

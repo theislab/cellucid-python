@@ -25,11 +25,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PATIENCE = 180.0
 
 #: ``python -m cellucid mcp``, which says where each of its threads stands (on
-#: stderr) while a test still waits for one that stands still.
+#: stderr) while a test still waits for one that stands still, and which is told
+#: no name of an address (``_no_names.py``).
 _CELLUCID_MCP = (
     "-c",
     "import faulthandler, runpy\n"
     f"faulthandler.dump_traceback_later({PATIENCE / 2}, repeat=True)\n"
+    f"runpy.run_path({str(Path(__file__).with_name('_no_names.py'))!r})\n"
     "runpy.run_module('cellucid', run_name='__main__', alter_sys=True)",
     "mcp",
 )

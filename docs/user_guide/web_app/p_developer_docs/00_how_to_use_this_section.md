@@ -30,7 +30,7 @@ Cellucid is intentionally split across repos:
 
 :::{important}
 When debugging a web app issue, always record whether it happened in:
-- the public hosted app (`https://www.cellucid.com`),
+- the public hosted app (`https://app.cellucid.com`),
 - a locally hosted copy of `cellucid/`, or
 - a viewer opened by the Python or R package (`show_anndata()`, `cellucid_view()`), in a notebook output or a browser tab.
 

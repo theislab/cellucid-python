@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cellucid"
-version = "0.9.9"  # CELLUCID_VERSION
+version = "0.9.10"  # CELLUCID_VERSION
 description = "Explore and analyze single-cell data in your browser"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -127,7 +127,7 @@ cellucid = "cellucid.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/theislab/cellucid-python"
-"Web app" = "https://www.cellucid.com"
+"Web app" = "https://app.cellucid.com"
 Repository = "https://github.com/theislab/cellucid-python"
 Documentation = "https://docs.cellucid.com"
 Issues = "https://github.com/theislab/cellucid-python/issues"
@@ -142,7 +142,7 @@ Citation = "https://github.com/theislab/cellucid-python/blob/main/CITATION.cff"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cellucid = ["py.typed", "input_formats.json", "action_catalog.json", "mcp_tools.json", "computed_structures.json", "enrichment_record.json", "rank_genes_groups_names.json", "prepare_note_reasons.json", "jupyter/static/widget.js", "jupyter/static/widget.css"]
+cellucid = ["py.typed", "input_formats.json", "action_catalog.json", "mcp_tools.json", "computed_structures.json", "enrichment_record.json", "rank_genes_groups_names.json", "prepare_note_reasons.json", "browser_refused_ports.json", "jupyter/static/widget.js", "jupyter/static/widget.css"]
 
 [tool.ruff]
 line-length = 100
@@ -178,6 +178,11 @@ addopts = "-v --tb=short --strict-markers -n auto --dist worksteal"
 # Seconds after which a test that still runs shows where each of its threads
 # stands, many times what the slowest takes. CI ends it then, too (test.yml).
 faulthandler_timeout = 600
+# How much of two unequal values a failed assert shows; tests/conftest.py holds
+# CI to it too. From 9.2 on, pytest looks for the difference in no more than
+# this of each: in whole files it can take longer than a test may run.
+truncation_limit_lines = 100
+truncation_limit_chars = 8000
 markers = [
     "core: the fast run that covers each part of the package once (python -m pytest -m core)",
 ]

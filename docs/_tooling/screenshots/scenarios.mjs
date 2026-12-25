@@ -15,7 +15,7 @@
 //   dataset     Dataset id in `cellucid-datasets/anndata/datasets.json`.
 //   query       Extra launch parameters, merged into the URL.
 //   ordinaryVisit  true: open the site with no address of its own, as a person
-//               does; it begins with the start's window.
+//               does; it begins with the empty viewer.
 //   steps       Ordered actions. See `applyStep` in `capture.mjs` for the
 //               vocabulary; `{ act: type, params }` dispatches one action
 //               and waits for the page to be idle, `{ computed: method }`
@@ -326,7 +326,7 @@ export async function checkRequirements(scenarios) {
         const tree = await treeVersionOf(program);
         if (tree !== null && probed.version !== tree) {
           problems.push(
-            `${name}: ${executable} runs cellucid ${probed.version}, this tree is ${tree} ` +
+            `${name}: ${executable} runs Cellucid ${probed.version}, this tree is ${tree} ` +
               (program === 'rscript'
                 ? '(install this tree\'s cellucid-r: .environments/bootstrap.sh r-current, or name its library in CELLUCID_DOCS_R_LIBS)'
                 : '(install this tree: pip install -e cellucid-python)') +
@@ -336,7 +336,7 @@ export async function checkRequirements(scenarios) {
         }
       }
       resolvedPrograms.set(program, executable);
-      said.push(`${executable}${probed.version ? ` (cellucid ${probed.version})` : ''}`);
+      said.push(`${executable}${probed.version ? ` (Cellucid ${probed.version})` : ''}`);
     }
     if (said.length === REQUIREMENTS[name].length) met.push(`${name}: ${said.join(', ')}`);
   }
@@ -394,14 +394,44 @@ const FAILURE_SHOT = { mode: 'region', selectors: [FAILED_CARD, JOB_FACTS], padd
 /** The sidebar closed, or open, as its button says. */
 const SIDEBAR_CLOSED = { waitFor: '#sidebar-toggle[aria-expanded="false"]' };
 const SIDEBAR_OPEN = { waitFor: '#sidebar-toggle[aria-expanded="true"]' };
-/** The Session section open at the top of the sidebar, which a first visit opens further down, at Coloring & filtering. */
+/** The Session section open and the sidebar at its top: the logo, Find, then Session. */
 const SESSION_AT_TOP = {
   run: page => page.evaluate(() => {
-    const section = document.getElementById('session-section');
-    section.open = true;
-    section.scrollIntoView({ block: 'start' });
+    document.getElementById('session-section').open = true;
+    document.querySelector('#sidebar .sidebar-scroll').scrollTop = 0;
   }),
 };
+/**
+ * Show the dataset's UMAP of one dimension in the selected view, with the
+ * line Map of Coloring & filtering: its buttons 2D and 3D, or its menu for
+ * the 1D one. The switch is done when the line and the view's navigation
+ * both say so, which is what is waited for. A section opened for it is
+ * closed again.
+ *
+ * @param {1|2|3} dimension
+ */
+const showMap = dimension => ({
+  run: async page => {
+    const section = page.locator('#coloring-filtering-section');
+    const wasOpen = await section.evaluate(element => element.open);
+    if (!wasOpen) await section.evaluate(element => { element.open = true; });
+    if (dimension === 1) {
+      await page.selectOption('#view-representation-select', { label: 'UMAP · 1D' });
+    } else {
+      const button = page.locator(`#map-${dimension}d`);
+      await button.waitFor({ state: 'visible' });
+      if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
+    }
+    await page.waitForFunction(([shown, navigation]) => {
+      const menu = document.querySelector('#view-representation-select');
+      const pressed = document.querySelector('#map-dimensions:not([hidden]) [aria-pressed="true"]');
+      const says = pressed?.textContent ?? menu.selectedOptions[0]?.textContent.split(' · ').at(-1);
+      return says === `${shown}D` && !menu.disabled
+        && document.querySelector('#navigation-mode')?.value === navigation;
+    }, [dimension, dimension === 3 ? 'orbit' : 'planar']);
+    if (!wasOpen) await section.evaluate(element => { element.open = false; });
+  },
+});
 /** Suo's cells as the app writes them: the one place of this file that follows a rebuild of the sample. */
 const SUO_CELLS = '560,646';
 const SUO_READY = sampleReady(SUO_CELLS, { timeout: 300_000 });
@@ -700,34 +730,11 @@ function buildFilteringScenarios() {
   // (`filter-manager.js`), so the row is named by its kind: in these
   // scenarios clusters is the only field that hides categories.
   const CLUSTERS_HIDING_ROW = '#active-filters [data-filter-id^="obs-category-"]';
-  /**
-   * Navigation open, and the sidebar at its top, where the line Map is.
-   */
+  /** Navigation open, and the line Map in the middle of the sidebar. */
   const MAP_IN_VIEW = [
     { openSection: '#navigation-section' },
     { waitFor: '#map-controls:not([hidden])' },
     { run: page => page.locator('#map-controls').evaluate(element => element.scrollIntoView({ block: 'center' })) },
-  ];
-  /**
-   * Show one representation in the selected view with the menu of Map, and
-   * wait for the view's navigation mode to follow it.
-   */
-  // The picker is rebuilt when the view takes the representation, so the
-  // choice is asserted where it lands — the picker reading it and the view's
-  // navigation mode following it — rather than at the instant of the click.
-  const show = (label, mode) => [
-    { waitForStable: '#view-representation-select' },
-    { run: async page => {
-      const [value] = await page.selectOption('#view-representation-select', { label });
-      await page.waitForFunction(
-        ([expected, navigation]) => (
-          document.querySelector('#view-representation-select')?.value === expected
-            && document.querySelector('#navigation-mode')?.value === navigation
-        ),
-        [value, mode],
-      );
-    } },
-    { wait: 2000 },
   ];
   const sScore = [
     { waitForStable: '#continuous-field' },
@@ -1061,8 +1068,8 @@ function buildFilteringScenarios() {
       name: 'window-outlier-95-applied',
       describes:
         'The same window with the Outlier filter at 95 percent: fewer '
-        + 'scattered cells between the clusters, and the Filters block reading Showing 3,506 of 3,696 cells, its '
-        + 'clusters: outlier ≤ 95% row cut off at the bottom edge.',
+        + 'scattered cells between the clusters, and the Filters block reading '
+        + 'Showing 3,506 of 3,696 cells above one clusters: outlier ≤ 95% row.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1175,7 +1182,7 @@ function buildFilteringScenarios() {
         { closeSection: '#session-section' }, { closeSection: '#state-section' },
         ...clusters,
         { scrollIntoView: '#legend' },
-        { run: page => page.locator('#legend button', { hasText: 'Hide All' }).click() },
+        { run: page => page.locator('#legend-hide-all').click() },
         { waitForText: '#filter-count', text: 'Showing 0 of 3,696 cells' },
         { scrollIntoView: '#active-filters-container' },
         NOTIFICATIONS_DRAINED,
@@ -1352,10 +1359,10 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'window-color-by-gene-ins1',
       describes:
-        'The whole window colored by expression of the gene Ins1 on a '
-        + 'Viridis scale from 0 to 1260, almost every cell dark and a small '
-        + 'patch at the foot of the lower-right arm bright, with the '
-        + 'continuous legend in the sidebar.',
+        'The whole window colored by expression of the gene Ins1 on a log '
+        + 'color scale (Viridis) from 1 to 1,260: the beta-cell arm at the '
+        + 'upper right bright, the other cells that have the gene dark, the '
+        + 'cells with none gray, and the continuous legend in the sidebar.',
       dataset: 'pancreas',
       steps: [READY, { closeSection: '#session-section' }, { closeSection: '#state-section' }, ...ins1, { scrollIntoView: '#legend' }, NOTIFICATIONS_DRAINED],
       shot: { mode: 'window' },
@@ -1472,7 +1479,7 @@ function buildFilteringScenarios() {
         READY,
         ...clusters,
         ...MAP_IN_VIEW,
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
         ...MAP_IN_VIEW,
         NOTIFICATIONS_DRAINED,
       ],
@@ -1493,7 +1500,7 @@ function buildFilteringScenarios() {
         READY,
         ...clusters,
         ...MAP_IN_VIEW,
-        ...show('UMAP · 1D', 'planar'),
+        showMap(1),
         ...MAP_IN_VIEW,
         NOTIFICATIONS_DRAINED,
       ],
@@ -2750,9 +2757,8 @@ function buildAnnotationAndSessionScenarios() {
       name: 'official-01-sample-state-applied',
       describes:
         'The whole application window shortly after the Pancreas built-in '
-        + 'sample was chosen, showing the embedding colored by cell type in a '
-        + '3-D orbit view on the Studio (light) background, with the sidebar '
-        + 'beside it.',
+        + 'sample was chosen, showing the 2D embedding colored by cell type on '
+        + 'the Studio (light) background, with the sidebar beside it.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -2760,14 +2766,13 @@ function buildAnnotationAndSessionScenarios() {
           // Every claim the caption makes, checked against the running app
           // rather than against the prose that describes the published state.
           const applied = await page.evaluate(() => ({
-            shows: document.querySelector('#view-representation-select')
-              ?.selectedOptions[0]?.textContent ?? null,
+            shows: document.querySelector('#map-dimensions [aria-pressed="true"]')?.textContent ?? null,
             navigation: document.querySelector('#navigation-mode')?.value ?? null,
             theme: document.querySelector('#theme-select')?.value ?? null,
             background: document.querySelector('#background-select')?.value ?? null,
           }));
           const expected = {
-            shows: 'UMAP · 3D', navigation: 'orbit', theme: 'light', background: 'studio',
+            shows: '2D', navigation: 'planar', theme: 'light', background: 'studio',
           };
           for (const [key, value] of Object.entries(expected)) {
             if (applied[key] !== value) {
@@ -4365,7 +4370,7 @@ function buildDataLinkScenarios() {
       name: 'connect-remote-server',
       requires: ['cellucid-serve'],
       describes:
-        'The Link or server bar holding the address of a cellucid serve '
+        'The Link or server bar holding the address of a Cellucid '
         + 'server on this computer, with one line under it reading Server, the '
         + 'server\'s address and a compact Disconnect button.',
       dataset: 'pancreas',
@@ -4628,9 +4633,8 @@ function buildHighlightingScenarios() {
   /**
    * Pancreas, flat 2D view in Planar navigation, the given coloring, and
    * every other open section collapsed so Highlighting sits whole in the
-   * window. Showing UMAP · 2D moves the view to Planar; waiting for that
-   * and then for the notification center to drain is what makes the view
-   * final before the first coordinate is used.
+   * window. The notification center drained is what makes the view final
+   * before the first coordinate is used.
    */
   const ready2d = field => [
     PANCREAS_READY,
@@ -4640,11 +4644,7 @@ function buildHighlightingScenarios() {
       waitForText: '#stats',
       text: field === 'None' ? 'Field: None' : `Field: ${field} (category)`,
     },
-    { waitForStable: '#view-representation-select' },
-    { select: '#view-representation-select', label: 'UMAP · 2D' },
-    { run: page => page.waitForFunction(
-      () => document.querySelector('#navigation-mode')?.value === 'planar'
-    ) },
+    showMap(2),
     // Every other section collapsed, so the panel fits.
     onlySections('#highlighted-cells-section'),
     NOTIFICATIONS_DRAINED,
@@ -5293,25 +5293,6 @@ function buildHomeScenarios() {
     },
   };
 
-  /** Show the 2D UMAP in the view, by the menu of Map. */
-  const TO_2D = [
-    { openSection: '#navigation-section' },
-    { waitFor: '#map-controls:not([hidden])' },
-    { waitForStable: '#view-representation-select' },
-    // The picker shows the view's embedding, so it reads 3D again until the
-    // switch has landed; the switch is done when the view and the navigation
-    // mode both say 2D, which is what is waited for instead of the control.
-    {
-      run: async page => {
-        await page.selectOption('#view-representation-select', { label: 'UMAP · 2D' });
-        await page.waitForFunction(() => (
-          document.querySelector('#navigation-mode')?.value === 'planar'
-            && document.querySelector('#view-representation-select')?.value === 'X_umap'
-        ));
-      },
-    },
-  ];
-
   /** Two wheel notches closer over the canvas, then the pointer at rest. */
   const CLOSER_2D = {
     run: async page => {
@@ -5381,7 +5362,7 @@ function buildHomeScenarios() {
       steps: variant => [
         PANCREAS_READY,
         ...look(variant),
-        ...TO_2D,
+        showMap(2),
         onlySections('#coloring-filtering-section'),
         { waitForStable: '#gene-expression-search' },
         { fill: '#gene-expression-search', value: 'Ttr' },
@@ -5438,7 +5419,7 @@ function buildHomeScenarios() {
         PANCREAS_READY,
         ...look(variant),
         ...colorBy('#categorical-field', 'cell_type', 'category'),
-        ...TO_2D,
+        showMap(2),
         { openSection: '#visualization-section' },
         { scrollIntoView: '#velocity-overlay-enabled' },
         { run: page => page.check('#velocity-overlay-enabled') },
@@ -6219,10 +6200,10 @@ function buildFormatAndViewerScenarios() {
       name: 'open-served-dataset',
       requires: ['cellucid-serve'],
       describes:
-        'Cellucid opened at the Viewer URL of cellucid serve, the Pancreas '
+        'Cellucid opened at the Viewer URL of a Cellucid server, the Pancreas '
         + 'sample colored by clusters: the Dataset box names Pancreatic '
         + 'endocrinogenesis (scVelo) with 3.7K cells and 3.8K genes, "Zarr v2 '
-        + 'folder · cellucid serve" and what was read so far; Sample dataset '
+        + 'folder · Cellucid server" and what was read so far; Sample dataset '
         + 'reads "Choose a sample…", the Link or server bar is empty, and '
         + 'Categorical fields shows clusters.',
       entry: async urls => startPythonServe(urls),
@@ -6275,6 +6256,7 @@ function buildFormatAndViewerScenarios() {
         ) },
         { run: () => pythonViewerDriven },
         { waitForText: '#stats', text: 'Field: clusters' },
+        READS_SETTLED,
         NOTIFICATIONS_DRAINED,
         { openSection: '#highlighted-cells-section' },
       ],
@@ -6302,6 +6284,7 @@ function buildFormatAndViewerScenarios() {
         ) },
         { run: () => rViewerDriven },
         { waitForText: '#stats', text: 'Field: clusters' },
+        READS_SETTLED,
         NOTIFICATIONS_DRAINED,
         SESSION_AT_TOP,
       ],
@@ -6386,7 +6369,7 @@ async function startRViewer(urls) {
   const cache = await mkdtemp(join(tmpdir(), 'cellucid-docs-web-'));
   const port = await freePort('cellucid_view() (R viewer)');
   // `$CELLUCID_DOCS_R_LIBS` puts a library first on the search path, so the
-  // viewer is driven by the cellucid package of the tree being documented
+  // viewer is driven by the Cellucid package of the tree being documented
   // (built from it with `R CMD build` and `R CMD INSTALL -l`) rather than an
   // older one installed in the environment.
   const libraries = process.env.CELLUCID_DOCS_R_LIBS ?? '';
@@ -6507,22 +6490,6 @@ function buildViewAndExportScenarios() {
     { waitForText: '#stats', text: `Field: ${label} (category)` },
     READS_SETTLED,
   ];
-  /** Show one representation in the selected view and wait for it to land. */
-  const show = (label, mode) => [
-    { waitFor: '#map-controls:not([hidden])' },
-    { waitForStable: '#view-representation-select' },
-    { run: async page => {
-      const [value] = await page.selectOption('#view-representation-select', { label });
-      await page.waitForFunction(
-        ([expected, navigation]) => (
-          document.querySelector('#view-representation-select')?.value === expected
-            && document.querySelector('#navigation-mode')?.value === navigation
-        ),
-        [value, mode],
-      );
-    } },
-    { wait: 1500 },
-  ];
   const KANEMARU_READY = {
     run: page => page.waitForFunction(
       () => document.documentElement.dataset.startupPhase === 'ready'
@@ -6584,7 +6551,7 @@ function buildViewAndExportScenarios() {
       describes:
         'The whole Cellucid window with the Pancreas sample colored by '
         + 'cell_type: the sidebar shows Coloring and filtering with the '
-        + 'categorical field selected and its eight-row legend, and the 3D '
+        + 'categorical field selected and its eight-row legend, and the 2D '
         + 'embedding fills the canvas in the matching colors.',
       dataset: 'pancreas',
       steps: [
@@ -6597,14 +6564,14 @@ function buildViewAndExportScenarios() {
       settle,
     },
     {
-      id: 'orientation-welcome-startup',
+      id: 'orientation-start',
       topic: 'web_app',
-      name: 'welcome-startup',
+      name: 'start',
       describes:
-        'The window a first visit to Cellucid begins with: Open a file, Open '
+        'Cellucid at a first visit: in the empty viewer stand Open a file, Open '
         + 'a folder, and the sample datasets, each with its maps and its cells.',
       ordinaryVisit: true,
-      steps: [{ waitFor: '#welcome-modal .start-sample-row[data-sample-id]' }],
+      steps: [{ waitFor: '.start-ways .start-sample-row[data-sample-id]' }],
       shot: { mode: 'window' },
       settle,
     },
@@ -6635,7 +6602,7 @@ function buildViewAndExportScenarios() {
       steps: [
         PANCREAS_READY,
         onlySections('#navigation-section', '#compare-views-section'),
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
       ],
       shot: { mode: 'region', selectors: ['#navigation-controls', '#view-representation-select'], padding: 4 },
       settle,
@@ -6749,7 +6716,7 @@ function buildViewAndExportScenarios() {
       steps: [
         PANCREAS_READY,
         ...colorBy('cell_type'),
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
         onlySections('#visualization-section'),
         { scrollIntoView: '#velocity-overlay-controls' },
         NOTIFICATIONS_DRAINED,
@@ -6771,7 +6738,7 @@ function buildViewAndExportScenarios() {
       steps: [
         PANCREAS_READY,
         ...colorBy('cell_type'),
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
         onlySections('#visualization-section'),
         ...VELOCITY_ON,
         { scrollIntoView: '#velocity-overlay-controls' },
@@ -6810,7 +6777,7 @@ function buildViewAndExportScenarios() {
       steps: [
         PANCREAS_READY,
         ...colorBy('clusters'),
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
         onlySections('#visualization-section'),
         ...VELOCITY_ON,
         { scrollIntoView: '#velocity-overlay-settings' },
@@ -6851,7 +6818,7 @@ function buildViewAndExportScenarios() {
       steps: [
         PANCREAS_READY,
         ...colorBy('clusters'),
-        ...show('UMAP · 2D', 'planar'),
+        showMap(2),
         onlySections('#visualization-section'),
         ...VELOCITY_ON,
         { click: '[aria-controls="velocity-advanced-settings"]' },
@@ -6963,6 +6930,8 @@ function buildViewAndExportScenarios() {
         { run: page => page.check('#figure-export-preview-enabled') },
         { wait: 3000 },
         NOTIFICATIONS_DRAINED,
+        // The preview whole, down to the line under it.
+        { run: page => page.locator('.figure-export-preview-status').evaluate(line => line.scrollIntoView({ block: 'end' })) },
       ],
       shot: { mode: 'window' },
       settle: { attempts: 30, gapMs: 300 },
@@ -7077,6 +7046,8 @@ function buildViewAndExportScenarios() {
           { timeout: 180_000 }
         ) },
         NOTIFICATIONS_DRAINED,
+        // The panel whole, below the find field: it is taller than what is left under the closed sections.
+        { run: page => page.locator('#benchmark-section').evaluate(section => section.scrollIntoView({ block: 'start' })) },
       ],
       shot: { mode: 'window' },
       settle: { attempts: 30, gapMs: 300 },
@@ -7233,7 +7204,7 @@ function buildPhoneScenarios() {
       describes:
         'Cellucid on a phone-sized touch screen with the Pancreas sample open: '
         + 'the sidebar fills the screen, with its close button (✕) in a strip '
-        + 'at the top right above the Coloring & filtering section.',
+        + 'at the top right above the logo.',
       dataset: 'pancreas',
       viewport: PHONE_VIEWPORT,
       steps: [
@@ -7704,8 +7675,9 @@ function buildComputeScenarios() {
       name: 'compute-empty-view',
       describes:
         'The 10k PBMC sample just opened, a raw Cell Ranger file with no '
-        + 'embedding: in the view the line No map yet with its Make a '
-        + 'UMAP button and (i), and the sidebar as it opens, its history at Opened.',
+        + 'embedding: in the view the line No map yet with its Make a UMAP '
+        + 'button and (i), and in the sidebar Map with the same button, and '
+        + 'nothing to color by yet but the genes.',
       dataset: PBMC.id,
       steps: [...PBMC_OPEN, ...AT_REST],
       shot: { mode: 'window' },
@@ -7716,8 +7688,8 @@ function buildComputeScenarios() {
       name: 'compute-qc-metrics-counts-against-genes',
       describes:
         'A QC metrics result opened in Computed on the 10k PBMC sample: its '
-        + 'numbers, and its plot Total counts against genes, each cell colored '
-        + 'by its mitochondrial share, with Expand below it.',
+        + 'plot Total counts against genes, each cell colored by its '
+        + 'mitochondrial share, with Expand below it.',
       dataset: PBMC.id,
       steps: [
         ...PBMC_OPEN, act('compute.qc-metrics'), ...COMPUTED_OPEN, openResult('obs/total_counts'),
@@ -7933,10 +7905,11 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'compute-rows-trajectory',
       describes:
-        'The Compute group of the Analysis panel on the Pancreas sample, each '
-        + 'row collapsed with its (i): Prepare, Neighbors and embeddings, '
-        + 'Clustering, Trajectory, Scores, Quality, Conditions, Reference '
-        + 'mapping and Computed.',
+        'The Compute group of the Analysis panel on the Pancreas sample, '
+        + 'each row collapsed with its (i): Prepare, Integration, Neighbors '
+        + 'and embeddings, Tissue, Clustering, Trajectory, Scores, Quality, '
+        + 'Conditions, Perturbation, Cell types, Ligand-receptor and '
+        + 'Computed.',
       dataset: PANCREAS.id,
       steps: [opened(PANCREAS), onlySections('#page-analysis-section'), ...AT_REST],
       shot: { mode: 'element', selector: '.analysis-mode-section:has(#analysis-header-prepare)', padding: 6 },
@@ -8058,9 +8031,9 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'tutorial-pancreas-palantir',
       describes:
-        'Three views of the Pancreas 2D UMAP side by side: colored by '
-        + 'palantir_pseudotime, by palantir_entropy, and by '
-        + 'palantir_fate_probabilities[Beta].',
+        'Three views of the Pancreas 2D UMAP in a grid: colored by '
+        + 'palantir_fate_probabilities[Beta], by palantir_pseudotime, and by '
+        + 'palantir_entropy.',
       dataset: PANCREAS.id,
       steps: [
         ...PANCREAS_2D, PANCREAS_PALANTIR,
@@ -8128,10 +8101,10 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'fields-obsm-columns',
       describes:
-        'The Numeric fields menu open on the Pancreas sample after Palantir, '
-        + 'scrolled to its end: the last columns of obsm[\'DM_EigenVectors\'], the '
-        + 'heading obsm[\'DM_EigenVectors_multiscaled\'] over its columns, and the '
-        + 'heading obsm[\'palantir_fate_probabilities\'] over its four.',
+        'The Numeric fields menu open on the Pancreas sample after '
+        + 'Palantir, scrolled to its end: the headings '
+        + 'obsm[\'DM_EigenVectors\'], obsm[\'DM_EigenVectors_multiscaled\'] and '
+        + 'obsm[\'palantir_fate_probabilities\'], each over its columns.',
       dataset: PANCREAS.id,
       steps: [
         ...PANCREAS_2D, PANCREAS_PALANTIR,
@@ -8262,10 +8235,9 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'tutorial-suo-cut-line',
       describes:
-        'Suo\'s 2D UMAP colored by cell_type, a line being drawn across the long '
-        + `axis of ${CUT_TYPE} (the pointer still down at its end), and the `
-        + 'Clustering row with Draw on the plot on, Cut chosen, the line saying '
-        + 'Draw a line across a cluster.',
+        'Suo\'s 2D UMAP colored by cell_type, a line being drawn across '
+        + 'Primitive erythrocyte, the pink cell type at the top, and the '
+        + 'Clustering row with Draw on the plot on and Cut chosen.',
       dataset: SUO.id,
       steps: [...SUO_2D, ...DRAW_THE_CUT, ...AT_REST, drawCutLine({ release: false }), ...AT_REST],
       shot: { mode: 'window' },
@@ -8275,9 +8247,9 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'tutorial-suo-leiden-r',
       describes:
-        `Suo's 2D UMAP colored by leiden_R after the cut: ${CUT_TYPE}'s `
-        + 'clusters in new colors, and the line Split at resolution followed by '
-        + 'the resolution found.',
+        'Suo\'s 2D UMAP colored by leiden_R after the cut: the clusters of '
+        + 'Primitive erythrocyte, at the top, in colors of their own, and '
+        + 'every other cell type as it was.',
       dataset: SUO.id,
       steps: [
         ...SUO_2D, ...DRAW_THE_CUT, ...AT_REST, drawCutLine({ release: true }),

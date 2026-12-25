@@ -190,7 +190,8 @@ files to reopen, connection speeds or this browser's decoder choices, the line
 says *No results stored*, and Manage… lists them. *No answer from storage*
 means that the browser does not say what it keeps: datasets open from their
 source meanwhile, and the line shows what is kept once the browser answers. If
-it lasts, restart the browser. The line is there from the start, so
+it lasts, restart the browser. The line is there from the start (*Reading…*
+until the browser first says what it keeps, and Manage… is off), so
 nothing under it moves when something is kept. A catalog's picker (Sample
 dataset, a pasted catalog link) reads the start of each listed file to say
 its cells and genes; that is kept too, so the next visit lists them at once,
@@ -291,7 +292,7 @@ any browser on any system:
 
 | Row | What it says |
 |---|---|
-| Place | This browser's private storage for this site: the *origin private file system*, IndexedDB and `localStorage` of the address you opened Cellucid at, for example `www.cellucid.com`. It lives inside your browser profile and is managed by the browser — Chrome and Edge, Firefox and Safari each keep a site's storage in their own profile data — so it is not a folder you can open from your file manager. |
+| Place | This browser's private storage for this site: the *origin private file system*, IndexedDB and `localStorage` of the address you opened Cellucid at, for example `app.cellucid.com`. It lives inside your browser profile and is managed by the browser — Chrome and Edge, Firefox and Safari each keep a site's storage in their own profile data — so it is not a folder you can open from your file manager. |
 | Holds | *files, saved states, My datasets, connection speeds*: files in its private file system; the saved states, My datasets (in Chrome and Edge with the browser's handles of files to reopen) and the decoder choices in its IndexedDB; the connection speeds and the request spacing in its `localStorage`. All of them are this site's storage in this browser. |
 | Removed by | This dialog, or the browser's *Clear site data* (also clearing cookies and site data for the site, or removing the browser profile), or the browser by itself ({ref}`what-a-browser-removes`). |
 | Opens offline | Whether this browser opens Cellucid with no network, and the room Cellucid's own files take ({ref}`open-with-no-network`): *yes · 17 MB*; *yes, until the tab closes* in a private window that keeps it that long; *from a later visit*; or *no, this browser does not keep Cellucid* (a private window, an address without https, or no room). |
@@ -359,7 +360,7 @@ or a sample before opens from what this browser keeps of it
 - With a connection you always get the current Cellucid. The kept one opens
   only when the network does not answer.
 - Open it at the address you visited: a browser keeps
-  `www.cellucid.com` and a viewer on your own computer
+  `app.cellucid.com` and a viewer on your own computer
   (`http://127.0.0.1:8765`) apart. A viewer of the Python or R package needs
   its server for the data; when that is not running, the page says so.
 - When this browser runs out of room, Cellucid's own files are the first to
@@ -416,7 +417,7 @@ browser AnnData reader reads it.
 
 | Route | How you point Cellucid at the data | What it opens |
 |---|---|---|
-| **Sample dataset** | Pick from the **Sample dataset** list: Cellucid's own catalog on www.cellucid.com | The catalog's AnnData files |
+| **Sample dataset** | Pick from the **Sample dataset** list: Cellucid's own catalog on app.cellucid.com | The catalog's AnnData files |
 | **Link** | Paste a link or id into the **Link or server** bar and click **Open**, or put it in `?data=...` ({doc}`14_open_from_link`) | An `.h5ad`, a Zarr ZIP, a Zarr store folder, any other file Cellucid reads (an `.rds`, a `.loom`, an `.h5mu`, a GEO MatrixMarket sample), or a dataset catalog folder |
 | **File or folder** | **Open…** under **File or folder**, then **File…** (an `.h5ad`, `.zarr.zip`, `.rds`, `.loom`, 10x `.h5` or `.h5mu`) or **Folder…** (a `.zarr` store, a Cell Ranger `outs/`, a Xenium output folder, a SpatialData store, a MatrixMarket folder, a folder of several samples); or a file or folder dropped anywhere on the page | Every format of {doc}`07_file_format_expectations` |
 
@@ -442,7 +443,7 @@ transfers only its cells.
 
 In a Jupyter notebook (JupyterLab, Notebook 7, VS Code, Colab, marimo,
 Databricks), the viewer is a widget in the cell's output: it frames the app
-from www.cellucid.com and hands it the data from the kernel through the
+from app.cellucid.com and hands it the data from the kernel through the
 notebook's own connection. No server, no port, no address to type.
 
 | Route | Command | Best for |
@@ -458,7 +459,7 @@ does not state them needs `--dataset-id` and `--dataset-name`
 The **Sample dataset** list and a linked catalog folder read the same thing:
 a folder holding `datasets.json` and the AnnData files it lists. The sample
 catalog is the one the page is deployed with (Cellucid's own on
-www.cellucid.com); a linked one is any catalog you point at, on GitHub, a
+app.cellucid.com); a linked one is any catalog you point at, on GitHub, a
 static host, a CDN or an intranet server. Its link opens the dataset the
 catalog names as default, or its only one; with several and no default, you
 choose. A dataset opens with the starting view its catalog names for it. Worked example:
@@ -478,7 +479,7 @@ Loading the session then opens that dataset first. See
 **My datasets**, under **Open data** in the Session panel, lists the
 datasets you opened in this browser, most recently opened first, so you can
 open one again without finding it again. The first of them also stand in the
-start window, and the last one opens by itself when you come back
+empty viewer, and the last one opens by itself when you come back
 ({doc}`../a_orientation/03_quick_tour_60_seconds`). In another browser you
 can add them from a library file ({ref}`my-datasets-library-file`).
 
@@ -513,8 +514,9 @@ where it comes from (a link's provider, such as Zenodo, or its host; a
 server's host) and when it was last opened. The dataset open now reads
 *open now* and is not offered again. **All…**, at the bottom, lists every
 dataset. While nothing is listed yet, the menu offers **All…** alone, for its
-**Import…**. *No answer from storage* under the button means that the browser
-does not say what it keeps: the list shows once it does.
+**Import…**. *No answer from storage* in the button means that the browser
+does not say what it keeps: the list shows once it does, and an open one keeps
+what it showed.
 
 Choosing one opens it, in place of the dataset open now:
 
@@ -570,10 +572,14 @@ beside **Filter by name…** in **All…**.
 **Export…** shows, in place of the rows, every dataset with its saved states
 under it, all ticked except saved states kept by another version of Cellucid.
 Saved states of datasets no longer listed follow under their own heading,
-unticked. Untick what should not go. The line under the list says how many
+unticked. Untick what should not go. What is found while the list is still
+being read is ticked by the same rule, and what you ticked or unticked stays as
+you left it. The line under the list says how many
 datasets and saved states are ticked and how much room the saved states take
 here. **Export** downloads one `.cellucid-library` file
-(*cellucid-library-20261104_103000.cellucid-library*).
+(*cellucid-library-20261104_103000.cellucid-library*). **Cancel** ends an
+export that is still being written, and so does closing the window: no file
+comes, and Cellucid says so.
 
 Each saved state goes whole: every history and branch, every step with its
 values and analysis results, notes, **Recently deleted** and the

@@ -896,7 +896,7 @@ def _structure(structure: str) -> dict[str, Any]:
     if structure not in structures:
         raise RoundTripError(
             "apply-structure-unknown",
-            f"This session holds a computed element of the structure {structure!r}, which this version of cellucid "
+            f"This session holds a computed element of the structure {structure!r}, which this version of Cellucid "
             "does not know; update the package."
         )
     entry: dict[str, Any] = structures[structure]
@@ -909,7 +909,7 @@ def _writer_of(structure: str) -> str:
     if writer is None:
         raise RoundTripError(
             "apply-structure-unwritten",
-            f"This version of cellucid does not write the structure {structure!r} ({entry['form']} on {entry['axis']}); update the package."
+            f"This version of Cellucid does not write the structure {structure!r} ({entry['form']} on {entry['axis']}); update the package."
         )
     return writer
 

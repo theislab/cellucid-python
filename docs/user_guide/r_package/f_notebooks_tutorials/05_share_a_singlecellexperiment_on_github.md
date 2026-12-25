@@ -117,12 +117,12 @@ a time.
 
 ## Step 5: share the link
 
-Open [Cellucid](https://www.cellucid.com), and in **Session › Open data › Link
+Open [Cellucid](https://app.cellucid.com), and in **Session › Open data › Link
 or server** enter `OWNER/REPOSITORY/pbmc_small.zarr` and click **Open**. The address bar
 now carries the link to share:
 
 ```text
-https://www.cellucid.com/?data=gh:OWNER/REPOSITORY/pbmc_small.zarr
+https://app.cellucid.com/?data=gh:OWNER/REPOSITORY/pbmc_small.zarr
 ```
 
 Anyone who opens it reads only what each view needs, straight from GitHub.

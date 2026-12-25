@@ -167,17 +167,26 @@ your data's organism.
 - **A name whose gene is not in your data** says which gene it is (**“CD20” is
   MS4A1, which is not in this dataset**), and `Enter` takes no other in its place.
 - Dashes, spaces and capitals do not matter (`pd1`, `TNF-α`, `IFN-gamma`), though a name
-  written exactly as you typed it goes before one that differs in them.
+  written exactly as you typed it goes before one that differs in them, and so does
+  one that goes on from it, dash and all: `CD8a_` lists **CD8a_TotalSeqB** before CD8A.
 - What is shown, recorded and exported is your data's own gene name.
 
 The first time you type a name no gene has, Cellucid reads the table from its
 library (about half a megabyte; the list says so while it does) and keeps it in
-your browser. Until then, and with no connection, the search works by the
-names in your data alone. See {doc}`../h_analysis/20_gene_set_library`.
+your browser. Until then, and with no connection, the list shows what the names
+in your data find alone. See {doc}`../h_analysis/20_gene_set_library`.
+
+`Enter` pressed before the table is read waits for it (**Reading the gene
+names…**), also after you leave the box, and then chooses the gene the name is
+of or says why there is none. Typing another name, `Esc` or any other choice
+gives it up. A gene your data name exactly so never waits. Where the table
+cannot be read, `Enter` goes by the names in your data alone, and a notification
+says which gene it took.
 
 The same names work wherever a gene is typed or pasted (the gene lists of Dot
 plot and Gene signature, the gene list of Marker genes, **Always name**, an analysis's
-gene menu, **Ligand or receptor**), and for an agent, Python and R.
+gene menu, **Ligand or receptor**), and for an agent, Python and R. `Enter` waits for
+the table there too, and so does an analysis's **Run**.
 
 Keyboard shortcuts:
 - `↓` / `↑` move the highlighted result through the dropdown (opening it if

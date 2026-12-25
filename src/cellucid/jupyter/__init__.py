@@ -2,7 +2,7 @@
 Cellucid Jupyter Integration
 
 Provides seamless integration with Jupyter notebooks for visualizing
-cellucid datasets directly in notebook cells.
+Cellucid datasets directly in notebook cells.
 
 Usage:
     from cellucid.jupyter import show_anndata

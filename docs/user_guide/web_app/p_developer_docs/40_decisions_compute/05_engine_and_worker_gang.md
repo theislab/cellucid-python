@@ -363,7 +363,8 @@ pieces of 1 MiB of whole elements, then its head (`openStreamWriter` →
 
 - **Shared memory.** The first member copies the pieces into the block's slot
   and stores that the block is ready (`control.js` `readyBlock`), which the
-  other members wait for in timed waits that look at a stop and at lending. The
+  other members wait for in timed waits that look at a stop and go back to their
+  messages (*No worker sleeps on*, below). The
   first member, which nothing can tell that a piece came, goes back to its
   messages every `LEND_EVERY_MS` and at every look of the barrier (`Control`
   `receives`).
@@ -494,15 +495,16 @@ and because a buffer that is made and not written takes no memory: 2 GiB made
 zeroed and left alone added 0 to 36 MB to the page in Chromium, WebKit and Firefox
 (Linux, both kinds of buffer).
 
-**Kernels on a memory of the worker's own.** A WebAssembly program runs with its
+**Kernels on a memory outside the arena.** A WebAssembly program runs with its
 whole arena in the kernels' memory, so it can neither own state nor read a
 stream, and an arena past 4 GiB needs 64-bit memory. A program that says
 `tileKernels` runs on JavaScript's buffers as any other and calls the kernels on
-a small memory each worker holds for its life (`engine/scratch.js`
-`kernelScratchHere`): its scratch declared `forKernels` lies there, and a unit
-copies a tile of its rows in and out. One way for the three engines, on both
-transports. The memory is a shared one because the module imports one; nothing
-shares it.
+a small memory outside its arena: its scratch declared `forKernels` lies there,
+and a unit copies a tile of its rows in and out. On shared memory the gang has
+one, a slot a member, which the first member makes with the arena
+(`engine/layout.js` `Layout.kernels`, `engine/scratch.js` `kernelScratchIn`).
+Handed over, each worker holds one of its own for its life (`kernelScratchHere`),
+a shared memory because the module imports one, though nothing shares it.
 
 **Every core during a pass.** A step that reads a stream runs on the same gang
 as any other step (every worker the pool, the frames and the memory allow), and
@@ -661,7 +663,7 @@ rule, so a member makes none, and holds what the plan counts in every engine:
 
 - A unit is awaited only when it lent its worker to its messages (`member.js`
   `runUnit` answers at once, a promise only then); the barrier and the wait for
-  a stream's block answer at once unless the worker is lent (`control.js`
+  a stream's block answer at once unless the worker went back to its messages (`control.js`
   `arrive`, `awaitBlock`), and their views of the partials are made once a
   phase; a call's scratch views are taken without a closure each call;
   `numerics/program.js` `unitReadOf` checks a unit's read without copying it.
@@ -938,7 +940,8 @@ V8 runs a WebAssembly function first in code it compiles at once (Liftoff), and 
 first long calls ran in the first code, the more slowly the more members ran them: in Chromium on shared memory, a
 neighbor search's first unit of recall took 1.1 to 1.5 s on 34 workers against 12 ms for the next, and a page's first
 search of 200,000 cells 3.3 s against 0.7 s for the next (Measurements). So the last member of a gang of two or more,
-the first time its worker meets the kernels' module for a memory width, instantiates it on 256 KiB of its own and runs
+the first time its worker meets the kernels' module for a memory width, instantiates it a second time on its arena and
+runs, in 256 KiB the layout keeps for it past the chain's buffers (`engine/layout.js` `WARM_BYTES`, `Layout.warm`),
 each C file's warm-up, `warm_neighbors` and `warm_paths` (`scripts/wasm-numerics/`, `member.js` `warmKernels`):
 every kernel on a problem of its own (256 cells of 16 dimensions and 64 queries past them; a ring of 256 vertices),
 four rounds, a kernel whose loops do little a call called more often. V8 has then optimised every kernel whose time
@@ -948,6 +951,32 @@ the page; on shared memory the last member runs it while it waits for the first 
 too, and are no slower. A warm-up that an engine stops ends no run: it is said on the console, and the run goes on with
 the kernels as they are. A browser test whose pages said so fails (`tests/browser/helpers/what-pages-said.mjs`
 `expectNoFailedWarmUp`).
+
+(compute-record-no-worker-sleeps-on)=
+#### No worker sleeps on
+
+On shared memory a member waits in two places: at the barrier of a call, and for a stream's block (`control.js`
+`arrive`, `awaitBlock`). Two rules hold there, in every engine:
+
+- **A member sleeps at most `WAIT_MS` (20 ms) and then goes back to its messages for one task,** whether its worker is
+  lent or not, before it sleeps again. A wait that ends sooner makes nothing and awaits nothing.
+- **No member makes a WebAssembly memory while others may wait for it.** The first member makes the gang's memories,
+  the arena and the one for its kernels' scratch, before it posts either (`member.js` `homeOf`), and the warm-up runs in
+  the arena. A chain has two memories at the most, whatever its gang.
+
+They are there for WebKit, where a gang could stop for ever. JavaScriptCore collects garbage beside a thread's program,
+and marks with one pool of helper threads (up to seven) for every heap of the process, so for every worker of a page. A
+worker that falls asleep in `Atomics.wait` with a collection under way holds it where it is until it is back at its
+messages, and the helpers that mark for it stay with it. WebAssembly memories bring both sides of that about. The
+fourth to the eighth a process holds each start a whole collection beside the program of the worker that made it. Past
+eight, a worker collects its garbage before it gets its memory, and waits for that; where a collection of its own is
+under way beside its program, that one waits for helpers to mark, and none comes. When the others sleep until that
+worker arrives, none of them ever moves. A gang of eight held ten memories: its arena, one a member for its kernels, and
+the warm-up's, which the last member made while the others were at the barrier.
+
+Either rule alone ends that wait. The first holds whatever makes a worker collect while others sleep, also what is no
+part of the gang (a decoder's memory while the gang waits for its block, another task a member is lent to); the second
+leaves no cause for it inside a gang, and spares WebKit the whole collection it does for each memory past its eighth.
 
 ### Decisions and why
 
@@ -1010,6 +1039,7 @@ the kernels as they are. A browser test whose pages said so fails (`tests/browse
 | 2026-11-19 | A phase quicker than the clock is a measurement: a 0 ms phase, exchange or traversal is kept | `noteKernelNs` dropped `!(ms > 0)`, and the recall from storage dropped a kept 0, so a second Leiden on handed-over buffers was priced "estimated" now and then | Dropping a 0 |
 | 2026-11-20 | The `share` plan step is removed: owned state is read by a call that owns it, by a fold through its units, or on the first member after a `gather` | After the fold no program of the app made a share; a step only tests reached is dead code. Every program's bytes and plan counts are unchanged (221 program digests and 39 toy digests the same; every app program's plan, under every cut, on 1, 3 and 8 workers over both transports, counts the same bytes in every part). The stated rate of an exchange is a gather's (0.16 ns a byte for a member receiving the whole buffer) | Keeping `share` as the engine's one way to make owned state readable by every unit |
 | 2026-11-21 | A gang's member makes nothing for each unit it runs, rather than having its garbage counted | In WebKit a member that holds its arena collects nothing for a run (JavaScriptCore counts the arena in what the thread holds), so about 300 bytes a unit (an async function a unit: its promise, its continuation, an `await` of each) grew the content process by 1.2 GB through Suo's shared PCA, paged the machine and held frames of 104 to 231 ms. What an engine lets a thread hold before it collects is that engine's; counting it would put one engine's rule in the model | Counting the garbage in the model; a WebAssembly memory for the arena (JavaScriptCore counts it too) |
+| 2026-12-25 | What a member's heap allocates is held by the least of several runs, up to 50, and not by one run after three warm ones (`numerics-held-memory-contract`); a unit's bound is what an empty array or an object of one field takes, 32 bytes, and no longer 128 | With V8's optimizer held up for one second the measured run met code not optimized yet in 6 of 10 tries, for two seconds in all ten, as one gate had met it unprovoked; the least of several was under the bound in every try. A bound of 128 also let one object, one empty array or one promise a unit pass, which is what the contract is about | More warm runs (as many as the slowest machine needs, on every machine); the optimizer on the member's own thread (V8's flag is the whole process's, and the suite's files share one) |
 | 2026-11-21 | A unit is awaited only when it lent its worker; a full range list is sent on before the call is through | A promise is made only every `LEND_EVERY_MS` at most, so a member answers its messages as before, in the same bytes. A call's units may write more ranges apart than any bound the plan knows (PCA's `foldP` writes one range a row of `T`), so a list that could grow would hold what no plan counts | A list that grows with the call's ranges |
 | 2026-11-21 | The scale spec reads the footprint once it has settled, and keeps the reading at once beside it | WebKit's allocator reuses a freed arena's pages and returns them about half a second later: four workers holding a 1 GiB buffer ended, then a worker that wrote a new 1 GiB buffer at once, left the footprint at 1.05 GiB, not 2.1; Web Locks held by the workers are granted 1 to 3 ms after `terminate()`, before the memory goes | Waiting for the workers' Web Locks before the chain's memory is let go |
 | 2026-11-21 | A fold's tile is its message and nothing else, and only the last member posts at a fold call's end | A handed PCA on Suo passes about 54,000 messages through the page, 43,000 of them fold tiles of 1.4 KiB, and a member that holds its arena keeps each one it receives. In Node a middle member allocated 3.75 KB a tile before, about 2.5 KB after, against 1.1 KB that receiving and posting such a message costs a thread that does nothing else. The finished tiles reach the last member only after every member before it, so they prove every member is through: the others' empty partials to each peer ((members − 1)² messages a call) went. Same bytes | Batching a fold alone's tiles (it would wait a batch at each of its seven hops and lose the pipeline the fold is built on) |
@@ -1051,6 +1081,8 @@ the kernels as they are. A browser test whose pages said so fails (`tests/browse
 | 2026-12-23 | An output held by rows whose reader's rows are its writer's, member by member, is kept: the window a member wrote is the one it reads, with nothing sent and nothing copied (`held.js` `sameRows`). `cell-rows` and `nmf` cut the cells by one rule | Exchanged, every window was copied onto itself and held twice while it was. The rows of 1,000,000 cells over 2,000 genes are 7.2 GB, so in a room of 8.7 GB no plan on two workers fitted and the factorization ran on one ({doc}`28_gene_programs`) | Windows sent and given back a piece at a time (an array cannot be given back in parts); rows of 16-bit genes, which hold a quarter less and would not have fitted either |
 | 2026-12-23 | A phase that reads every block of a stream alike is asked what its units read once, not once a block (`share.js` `streamSharesOf`): its call's arguments say whether it asked which block it is | A matrix kept by genes is read by units of its cells beside units of its genes, so at 1,000,000 cells each plan on handed-over buffers asked 15,625 units of cells about each of 1,099 blocks, and two steps read so: a frame of 780 ms a plan on the page, tens of them while a run was priced. Asked once, 40 ms, and the shares are the same ranges (compared over every plan and run of the numerics tests) | A phase that declares it (a second statement of what `reads` already says, which could be wrong); larger units of cells (fewer to share among many workers); planning in a worker (a price would wait for one) |
 | 2026-12-23 | Handed over, a result lies whole on the first member alone: an output written by rows that no later step reads is collected there, the lists it is made of are gathered and put in place by a phase that says `first: true`, and a member's arena is as long as the steps it runs in | A graph over a tissue of 1.14 million cells counted 6.6 GB on 14 workers against 0.6 GB shared: each of the 13 others held the lists, the graph and the search's tree whole and read its own part of them (Measurements) | Fewer workers without shared memory (slower, and each holds as much); the result in pieces on the page (assembled there it is held twice, and the page waits); every buffer of a chain laid out by when it is last read (some chains grew: the shorter of the two orders is taken) |
+| 2026-12-25 | A member that waits goes back to its messages after every sleep of `WAIT_MS` that ran out, lent or not, in every engine (`control.js` `awaitBlock`, `arrive`) | A worker asleep in `Atomics.wait` holds a garbage collection of its own under way, and WebKit's helper threads with it, so another worker's collection may wait for ever: about one reference mapping in a hundred stopped so in WebKit (Measurements). Whatever makes a worker collect can bring it about, so the rule is the wait's. A member that waits longer than 20 ms has nothing else to do, and the prices of three long methods are level in the three engines | A longer sleep; the rule for WebKit alone (two ways to wait, one of them never run by the other engines' tests); `Atomics.waitAsync` for every wait (a promise and a task a barrier, on the calls that wait microseconds) |
+| 2026-12-25 | On shared memory the first member makes every WebAssembly memory of a gang, two at the most, before any member can wait for another: the kernels' scratch outside the arena is one memory with a slot a member, and the warm-up runs in the arena (`layout.js` `Layout.kernels`, `Layout.warm`) | No member makes one while others sleep until it arrives. WebKit collects a worker's whole heap for each memory past a page's eighth (3 to 5 ms each on a heap of 200,000 objects, against 0.02), and eight members made one each; Chromium grants a page about 125, so a gang's workers were bounded by them on shared memory too (`kernel-run.js` `memoryWorkers`) | One memory a worker kept for its life (a gang's workers end with their chain, so each chain makes them anew); the scratch in the arena itself (a JavaScript program's arena is JavaScript's buffer, of any size) |
 
 ### Measurements that justify it
 
@@ -1091,7 +1123,9 @@ change are in {ref}`compute-record-frames`.
   (`determinismTests(test, section, configuration)`, `analysesTest(test)`),
   from `loadPrograms`, the methods' examples and the configurations, so a
   program, a method or a configuration joins with no edit to a spec, and a
-  test's time is one program's examples in one configuration. The specs are a
+  test's time is one program's examples in one configuration. One that fails
+  prints what the pool still waits for (`worker-pool.js` `unanswered`: the
+  worker, for how long, the member and where its control block stands). The specs are a
   file for each part of a section in each configuration,
   `tests/browser/compute-determinism-<programs|methods>-<configuration>-<k>-of-<n>.spec.mjs`,
   each the same one line (it reads its part from its name), and
@@ -1448,13 +1482,17 @@ grows about 11 MB/s through PCA instead of 47. Chromium (PCA 34.5 s shared, 33.2
 s handed, every frame 17 ms, alone) and Firefox (shared) pass their rows, and a
 Node gang of two members takes the same time before and after.
 `numerics-held-memory-contract` runs `toy-units` (320,000 units a run, its
-declarations made once) on gangs of 1 and 3 over both transports, after three
-warm runs, and holds what the members' heaps allocate (V8's
-`total_allocated_bytes`, the members' clock stopped) to 128 bytes a unit:
-before the change 276 to 439 bytes a unit on shared memory and 1,648 to 1,674
-handed over, after it 3 to 43. `toy-units` is one of the compared toys, so a
-member that sends its lists on early is compared byte for byte with one thread,
-on 1 to 8 workers over both transports.
+declarations made once) on gangs of 1 and 3 over both transports and holds what
+the members' heaps allocate (V8's `total_allocated_bytes`, the members' clock
+stopped) under 32 bytes a unit, what an empty array or an object of one field
+takes: before the change 276 to 439 bytes a unit on shared memory and 1,648 to
+1,674 handed over. The least of up to 50 runs decides, the first under the bound
+being enough. What a member makes for each unit it makes in every run; V8 boxes
+the numbers of code it has not optimized yet, 65 to 400 bytes a unit by the gang
+and the transport, and optimizes beside the thread, after as many runs as the
+machine takes. Once it has, 1 to 9 bytes a unit are left. `toy-units` is one of
+the compared toys, so a member that sends its lists on early is compared byte
+for byte with one thread, on 1 to 8 workers over both transports.
 
 **The handed gang's memory in WebKit** (2026-11-21; the same driverless
 harness, Suo, handed, gene selection then PCA):
@@ -1900,6 +1938,35 @@ threads sharing one module (`exact_rows`, 600 queries over 20,000 rows each): a 
 thread 83 ms. Chromium with `--no-wasm-dynamic-tiering` took 1.9 s for the first search on 34 workers, and
 `--no-liftoff` 2.0 s.
 
+#### No worker sleeps on
+
+Reference mapping's example in WebKit (Playwright's build 2388 on Linux), eight members on shared memory, workers from
+their bundle, 4 processors, a fresh browser a run:
+
+| The gang | Runs | Stopped for ever |
+| --- | --- | --- |
+| waits without going back, a memory a member | 3,470 | 38 |
+| both rules | 3,118 | 0 |
+| the memories made by the first member, waits as before | 1,062 | 0 |
+| waits that go back, a memory a member | 1,011 | 0 |
+
+In each of the runs that stopped, seven members were at the barrier and the last stood in `new WebAssembly.Memory`.
+
+A gang whose members had garbage of their own, with eight new decoders before every block of its stream, did not stop
+for ever with the second rule alone either (16,500 runs of the same example). On a bare page it does: workers that made
+50,000 objects each and then slept until all had made their memories were stuck in 16 of 45 rounds with sixteen workers and in 1 of
+1,000 with eight, and in none of 1,000 with sixteen that went back to their messages.
+
+A run from its start to its result, ms, before / after: the median over 24 rounds of each round's median of three runs,
+the two builds in turn on one node, 10 processors, eight members. Neighbors: 60,000 cells, 30 neighbors; UMAP: 40,000
+cells, 200 epochs; PCA: 40,000 cells, 1,000 genes. In brackets the median of before over after, round by round:
+
+| Engine | Neighbors | UMAP | PCA |
+| --- | --- | --- | --- |
+| Chromium | 1,156 / 1,196 (1.00) | 4,807 / 4,506 (1.07) | 1,458 / 1,464 (1.00) |
+| Firefox | 1,124 / 1,120 (1.01) | 3,330 / 3,334 (1.00) | 1,366 / 1,364 (1.01) |
+| WebKit | 1,118 / 1,115 (1.00) | 3,189 / 3,148 (1.00) | 1,319 / 1,327 (0.99) |
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -1925,7 +1992,7 @@ thread 83 ms. Chromium with `--no-wasm-dynamic-tiering` took 1.9 s for the first
 | Measuring a stream's held bytes as every member on the same blocks | The members drift; it under-measured |
 | Keeping `share` for a program that needs every member to read every part of owned state | No program needs it; on handed-over buffers it costs every member a first write of the others' parts (the fold, Decisions) |
 | Waiting for the gang's workers' Web Locks before the chain's memory is let go | They are granted 1 to 3 ms after `terminate()`, before the memory goes |
-| Measuring JavaScriptCore's allocations in its shell for a contract | Its heap-size functions do not count small allocations; the Node contract counts V8's, with the clock stopped (Node's `performance.now()` allocates each answer) and after three warm runs (V8 boxes the numbers of code it has not optimized yet) |
+| Measuring JavaScriptCore's allocations in its shell for a contract | Its heap-size functions do not count small allocations; the Node contract counts V8's, with the clock stopped (Node's `performance.now()` allocates each answer) and the least of several runs deciding (V8 boxes the numbers of code it has not optimized yet) |
 | A WebAssembly memory as the arena, to leave WebKit's allocator | WebKit holds it too (2.25 GB of 2.8 after the first round) |
 | A test holding a member's allocation a tile against Node's cost of a message | The margin between before and after (2.6 KB and 1.3 KB above that cost) is too narrow for a bar that is not fitted; the message-count contract holds the change |
 | A fold call's tiles in groups without flow-on | Every group size slower (Node, 8 members, by-genes PCA 50,000 × 1,000), the whole call as one message three times slower |
@@ -2108,6 +2175,7 @@ times are compared, and the start left at the moment of a price is what a person
 | One result in every engine | `scripts/compare-determinism.mjs`, `tests/browser/helpers/compute-determinism.mjs` | browser `compute-determinism-*.spec` |
 | Streams, owned state, residency | `numerics/program.js` (`checkedStreams`, `isResident`, `heldBlockOf`, `overwrites`, `Fold`, `gatheredOf`), `numerics/engine/control.js`, `layout.js` (`chainLayout`, `WrittenRanges`), `member.js` (`TailHeld`), `chain.js` (`postedBytes`), `handoff.js` (`openStreamWriter`, `fillStream`, `READ_AHEAD`, `STREAM_WINDOW`), `share.js` (`unitRunsOf`, `cutShare`, `shareHeldBytes`, `pointAtShare`: a block of whole rows by share), `numerics/program.js` (`streamFormOf`, `rowLengthsOf`); `app/worker-pool/kernel-run.js` (`residentPlan`) | `numerics-engine-contract` (a stream's order, its integer counters, its slots and writer, a stop while waiting for a block, a fill that fails, a plan that ends early, owned state read too early on handed-over buffers, owned state held as a member's own parts and written by an owning call alone, calls that run on the first member and the output it alone holds, a writer that posts two blocks at most though every slot is free, a resident stream, a block overwritten in place, a fold summed in unit order on every executor, a plan that keeps an answer past its next call), `numerics-programs` (every cut, row unit, slot count, gang and transport, resident and read again), `kernel-run-contract` |
 | What a phase uses and what a gang holds | `numerics/program.js` (`scratch`, `sends`, `writes: 'scattered'`), `numerics/engine/scratch.js` (`scratchHeldBytes`), `chain.js` (`meshBytesOf`, `streamBytes`, `feedBytesOf`, `callBytesOf`), `inline.js` (`CallBuffers`) | `numerics-held-memory-contract` (what each member holds, measured, against its plan; nothing a member made kept past its run), `numerics-programs-sweep` (no phase makes an array), `numerics-programs` (no executor makes one a call; `tests/helpers/arrays-made.mjs`) |
+| No worker sleeps on | `numerics/engine/control.js` (`WAIT_MS`, `awaitBlock`, `arrive`); `member.js` (`homeOf`), `scratch.js` (`kernelScratchIn`), `layout.js` (`Layout.kernels`, `Layout.warm`) | `numerics-gang-scheduling-contract` (a member that waits is back at its messages before it sleeps again); `compute-kernel-examples` (on shared memory one worker makes a run's WebAssembly memories, two at the most, for every example of every method) |
 | The handed gang's lending and collect | `numerics/engine/member.js` (`LEND_EVERY_MS`, `Mesh.collect`) | `numerics-gang-scheduling-contract` (member threads on a virtual clock: a unit past the lending interval yields; a collect whose parts have all come; a fold call whose tiles outlast the lending interval lends its worker after each tile, `toy-fold-lends`) |
 | The gang's garbage; a fold's messages; a call's messages | `numerics/engine/member.js` (`runUnit`, `foldHanded`, `foldWaitsFor`, `FOLD_GROUPS_A_MEMBER`, `groupTilesOf`, `Mesh` `post`, `sendState`, `sendOutput`, `gather`, `answer`, `waits`, `groupOf`), `handoff.js` (`ROUND_PIECE_BYTES`, `COPIED_DOWN_BYTES`), `control.js` (`arrive`, `awaitBlock`), `layout.js` (`unitWritesInto`, `RangeList`, `WrittenRanges`, `FoldTiles`), `numerics/program.js` (`unitReadOf`, `foldTileOf`), `numerics/pass/grain.js` (`rowUnitFirst`, `rowUnitEnd`), `numerics/pass/stream.js` (`geneUnitFirst`, `geneUnitEnd`) | `numerics-held-memory-contract` (a member makes nothing for each unit it runs: `toy-units`), `numerics-engine-contract` (a fold call passes its tiles down the gang and its finished tiles round it, and no other message: `node-gang.mjs` `takePassedKinds`), browser `tests/browser/compute-scale.spec.mjs` (`settledFootprint`) |
 | A unit makes nothing: ranges as numbers, declarations told to sinks, long units in steps, solvers and sorts in their caller's arrays | `numerics/program.js` (`UnitRead`, `FoldTile`, `AGAIN`, `unitStep`, `unitReadOf`, `foldTileOf`), `numerics/engine/layout.js` (`WrittenRanges`), `member.js` (`stepUnit`), `inline.js` (`runInline`), `numerics/pass/grain.js`, `numerics/pass/stream.js`, `numerics/linalg/householder-qr.js`, `sym-eigen.js`, `numerics/loess.js` (`loessFit`), `numerics/order-stats.js` (`sortInPlace`, `orderByKey`) | `numerics-programs-sweep` (every unit, declaration and helper of every program and toy under every cut, watched by `tests/helpers/arrays-made.mjs` `madeWhile`), `numerics-engine-contract` (a stepped unit; a generator unit and an answered iterator refused), `numerics-order-stats` |

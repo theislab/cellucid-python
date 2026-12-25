@@ -1193,12 +1193,13 @@ and three spec files call it: `compute-first-class.spec` (the latent space),
 `compute-first-class-prepare.spec` (Prepare and raw) and
 `compute-first-class-trajectory.spec`. Each computation of a fixture is a test
 of its own (its page opens the fixture, runs the computations up to it, then
-walks the rows of what it writes), and each fixture has two more: its session
-(with values, and from recipes only, opened in a browser that computed
-nothing) and its copy (Save AnnData, read by the app and by anndata, applied
+walks the rows of what it writes), and each fixture has three more: its session
+with values and its session of recipes only (each opened in a browser that
+computed nothing), and its copy (Save AnnData, read by the app and by anndata, applied
 by cellucid-python and, for the trajectory, by cellucid-r onto a
 SingleCellExperiment and a Seurat object, each written object opened again in
-the app). Undo and the reading of the cells again are one test a fixture. A
+the app). Undo and the reading of the cells again are one test a fixture, and
+two of the trajectory, whose computations are the most. A
 test's time is its own computation's walks, and a new method adds a test and
 moves no other.
 
@@ -1382,7 +1383,7 @@ heavy).
 | --- | --- | --- |
 | The web's, in Node | the page's own stack: copies in core (`anndata-round-trip`), saves into a folder (`…-in-place`, in `npm test` only: a save of the golden's entries rewrites about two thousand files), every full case (`…-full`), and Suo's store (`…-heavy`) only where `CELLUCID_ROUND_TRIP_TIER=heavy` asks | `cellucid/tests/` |
 | The web's, across languages | every case another repository writes or reads, with cellucid-python and cellucid-r run from their checkouts and each package's own reader helper; beside the matrix, what the table has no axis for: every corpus file copied and read by anndata and mudata, ZIP64 archives, and every folder a save leaves, whole and cut short at each operation | `anndata-round-trip-cross-language`, beside it `-copies` and `-folders-<k>-of-3` |
-| Python's | cellucid's apply of each entry of a golden, written as `.h5ad`, Zarr v2 or v3 or `.h5mu`, and `prepare()`, read by anndata, mudata and scanpy | cellucid-python `tests/test_anndata_round_trip.py`; the core case in `pytest -m core`, the rest in every `pytest` |
+| Python's | `cellucid`'s apply of each entry of a golden, written as `.h5ad`, Zarr v2 or v3 or `.h5mu`, and `prepare()`, read by anndata, mudata and scanpy | cellucid-python `tests/test_anndata_round_trip.py`; the core case in `pytest -m core`, the rest in every `pytest` |
 | R's | each entry of a golden applied to a SingleCellExperiment or a Seurat object, and `cellucid_prepare()`, read by the object's own accessors, Seurat's calls and anndataR | cellucid-r `tests/testthat/test-anndata-round-trip.R`; the core cases in `tools/test-core.R` (`core_set`, `tests/testthat/sets.R`), the full tier in `tools/test.R` and `R CMD check` with `NOT_CRAN=true`; CRAN's set runs none (it needs the web checkout), and every case skips without that checkout |
 
 **The web writes a case by the code a person's page runs**: the reader in process, the adapter, the session's carried

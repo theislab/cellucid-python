@@ -163,6 +163,7 @@ and the same object is what regenerates the image a year later.
 | ``setup: ({ context, page, urls }) => {}`` | routes and init scripts installed before navigation (the annotation mock, provider stubs) |
 | ``servedAs: 'http://127.0.0.1:8765'`` | show the app under that origin, answered by this run's server through a route; Google and Microsoft sign-in exist only on the origins they registered |
 | ``entry: async urls => address`` | open an address a product printed (the Viewer URL of ``cellucid serve``, of a Python ``AnnDataViewer``, of ``cellucid_view()``) instead of the app with its sample catalog |
+| ``ordinaryVisit: true`` | open the site with no address of its own, as a person does the first time: it begins with the empty viewer, whose samples are this run's catalog |
 | ``awaitStartup: false`` | do not wait for startup: the subject is a startup still under way (the opening panel) |
 | ``requires: ['format-fixtures', …]`` | what the scenario runs besides the browser: ``format-fixtures`` (``CELLUCID_DOCS_PYTHON`` with anndata, h5py, numpy, pandas and scipy; ``CELLUCID_DOCS_RSCRIPT`` with Matrix and SeuratObject), ``cellucid-serve`` (``CELLUCID_CLI``), ``python-viewer`` (``CELLUCID_DOCS_PYTHON`` with this tree's ``cellucid``), ``r-viewer`` (``CELLUCID_DOCS_RSCRIPT`` with SeuratObject, httpuv and this tree's ``cellucid``). Before the first capture the tool finds each program the selected scenarios declare (the variable, else ``python3``, ``Rscript``, ``cellucid`` on the ``PATH``), loads what it needs, compares its ``cellucid`` version with this tree's, and stops naming whatever is missing; a helper run by a scenario that did not declare it is refused |
 | ``fixedTime: '2026-11-10T12:00:00Z'`` | the time the page's ``Date`` reads throughout (timers keep real time), for an image that prints the time of day: a history step's details, the "Continue where you left off?" offer |
@@ -285,7 +286,9 @@ Two things do the real work:
 
 **A fresh browser context per scenario.** The app persists theme, sidebar
 geometry, and onboarding state. A shared context makes the result depend on what
-ran before it.
+ran before it. Each is marked as a browser that has opened Cellucid before: its
+sidebar begins at the top, with the logo, where a first visit begins at Coloring &
+filtering. Only a scenario with ``ordinaryVisit`` is a first visit.
 
 **The settle loop.** The tool recaptures the clip region until two consecutive
 frames are byte-identical before writing anything. A WebGL canvas is not settled

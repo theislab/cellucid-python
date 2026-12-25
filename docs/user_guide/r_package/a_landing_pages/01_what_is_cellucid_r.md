@@ -1,10 +1,10 @@
-# What is cellucid-r?
+# What is Cellucid for R?
 
 **Audience:** wet lab scientists, computational biologists, engineers  
 **Time:** 5 minutes  
 **Goal:** understand what the R package does, and what workflow it supports
 
-`cellucid-r` (package name: `cellucid`) does two things from R:
+The R package `cellucid` (repository: `cellucid-r`) does two things from R:
 
 - it **opens** a Seurat, SingleCellExperiment or SummarizedExperiment object
   (or a file) in the **Cellucid viewer**, in the RStudio or Positron Viewer

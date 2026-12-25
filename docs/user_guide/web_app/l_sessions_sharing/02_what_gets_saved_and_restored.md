@@ -369,6 +369,10 @@ Docked and floating panels and where they float, which sidebar sections are
 open, the sidebar (open or closed, and a width you dragged it to), and the
 theme. Which floating panel is in front is not saved.
 
+The theme is saved as you chose it: **System** opens as the computer it is opened
+on is set, never as the light or the dark one yours showed. A session you open
+shows its theme on this page; the theme you picked comes back on your next visit.
+
 ---
 
 ## Not saved, not restored (intentional exclusions)

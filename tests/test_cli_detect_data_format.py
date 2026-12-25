@@ -81,7 +81,7 @@ def test_cli_passes_exact_identity_without_backed_state_to_zarr(
         open_browser=True,
         quiet=True,
         serve_web_ui=True,
-        web_source_url="https://www.cellucid.com",
+        web_source_url="https://app.cellucid.com",
         web_cache_dir=None,
         allowed_hosts=None,
         cache_bytes=None,

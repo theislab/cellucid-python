@@ -77,8 +77,8 @@ used or refused with what to do.
 ## Offline
 
 The web app is kept on the computer after the first start, and served from there
-when www.cellucid.com cannot be reached (the console says *Could not get the
-web app from … (…); serving the one kept here (build …).*). cellucid-python
+when app.cellucid.com cannot be reached (the console says *Could not get the
+web app from … (…); serving the one kept here (build …).*). The Python package
 keeps the same folder layout, so either package can use the other's copy. For a machine with no internet,
 copy the folder `file.path(tools::R_user_dir("cellucid", "cache"), "web")` and pass
 `web_cache_dir =` and `web_source_url = NULL`.

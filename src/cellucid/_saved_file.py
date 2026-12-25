@@ -6,21 +6,28 @@ Where the file one action of the viewer writes goes on this computer: its
 of one already there, whole or not at all. Its folders are made before the
 viewer is asked, so a place nobody may write in is told before the work. Into a
 folder (one that is there, or a path that ends in a slash) the file goes under
-the name the viewer gives it, numbered where that name is taken.
+the name the viewer gives it, numbered where that name is taken. It is written
+beside its place first, hidden, and one a killed process left there goes with
+the next file written into the folder.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+from contextlib import suppress
 from pathlib import Path
 from typing import BinaryIO
 
 from ._contracts import ArgumentError
-from ._owners import owner_tag
+from ._owners import owner_gone, owner_tag
 from ._whole_file import ending_of, make_folder, placed, replaced_whole, write_refusals
 
 __all__ = ["SavedFile"]
+
+#: How the name of a file on its way into a folder starts and ends; between them are its owner
+#: (:func:`cellucid._owners.owner_tag`), a dot and a random part.
+_ARRIVING, _PARTIAL = ".cellucid.", ".partial"
 
 
 def _write(out: BinaryIO, parts: Iterable[bytes | memoryview]) -> None:
@@ -62,7 +69,12 @@ class SavedFile:
         """Write the file the viewer calls ``name``, its bytes as they arrive."""
         if self._in_folder:
             folder = self._path
-            arriving = folder / f".{name}.{owner_tag()}.partial"
+            for left in folder.glob(f"{_ARRIVING}*{_PARTIAL}"):
+                if owner_gone(left.name[len(_ARRIVING) : -len(_PARTIAL)].rpartition(".")[0]):
+                    with suppress(OSError):
+                        left.unlink()
+            # Not called by the file's name, which may be as long as the disk takes, and which two on their way may share.
+            arriving = folder / f"{_ARRIVING}{owner_tag()}.{os.urandom(4).hex()}{_PARTIAL}"
             try:
                 with write_refusals(folder / name, folder), arriving.open("wb") as out:
                     _write(out, parts)

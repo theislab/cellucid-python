@@ -69,7 +69,7 @@ that most surprises people, so here it is in full.
 
 ### When it is active
 
-Analytics initializes **only** on `www.cellucid.com`, on the app's own page in
+Analytics initializes **only** on `app.cellucid.com`, on the app's own page in
 a tab of its own (`cellucid.com` and `theislab.github.io/cellucid` only
 redirect there), and on this documentation ({ref}`below <analytics-docs>`).
 These never report:
@@ -78,7 +78,7 @@ These never report:
   a lab's web page: its visitors are that page's, not the site's
 - **a viewer page**, whatever host serves it — any address with the `viewer`
   parameter, which is how a Python or R notebook widget frames
-  `https://www.cellucid.com/?viewer=embedded` and how a Python or R program
+  `https://app.cellucid.com/?viewer=embedded` and how a Python or R program
   opens a browser-tab viewer (`?viewer=true…`)
 - **any other origin** — a self-hosted deployment, a `cellucid serve` run,
   `localhost`, a file server on your institution’s network
@@ -115,7 +115,7 @@ redaction against this page.
 ### What is sent
 
 - **One page view per visit**, with the page address and the address it came
-  from reduced to origin and path (`https://www.cellucid.com/`): the query
+  from reduced to origin and path (`https://app.cellucid.com/`): the query
   string — dataset ids, `remote=` addresses, `data=` links, `sampleCatalog`, a
   subsample — is never part of it.
 - **Google's enhanced-measurement events** — page changes, scrolls past 90%
@@ -237,8 +237,8 @@ If you only read one thing, read this.
 | **Local file or folder** (file picker or drop: `.h5ad`, Zarr, `.h5mu`, `.loom`, 10x, R objects, MatrixMarket) | Your local disk | No (files read locally) | Coarse shape only — no name or id | Low–medium: only count ranges and dimensions are reported; the file name can still leak via screenshots and figure metadata |
 | **Remote server** (`remote=...`) | A server you connect to (often `127.0.0.1`) | Yes (files or chunks downloaded from that server) | Coarse shape only — never the server address | Depends: can be "local-only" or a true data transfer |
 | **Data links** (`data=...`: GitHub, CELLxGENE, GEO, Zenodo, Hugging Face, Figshare, Dropbox, Google Drive, OneDrive, any web address) | The host the link names | Yes (the parts a view needs are downloaded) | Coarse shape only — never the link | High if data is private; the host's access logs exist. A private Google Drive or OneDrive file would be read with your own sign-in, straight from Google or Microsoft ({doc}`../b_data_loading/16_private_drive_onedrive`); until a site's owner registers it with Google and Microsoft, that site says Drive and OneDrive are "not configured on this site yet" |
-| **Notebook widget** (`show_anndata()`, `cellucid_view()` in Jupyter) | The notebook kernel, through the notebook's own connection | Only between your browser and your notebook server (the app's code comes from www.cellucid.com; the data never goes there) | No — the widget's page is a viewer page (`?viewer=embedded`), which never loads analytics | Low: no port is opened; the token never appears in an address |
-| **Python or R browser-tab viewer** (`AnnDataViewer`, `serve_anndata()`, `cellucid_view()` in RStudio) | The local server the program started | Yes (browser ↔ that server, plus one WebSocket for commands and events) | No — a viewer page never loads analytics, and it is not at www.cellucid.com | Usually low on your own computer; on a shared machine every other user of it can read the served data (see {ref}`shared-machines`) |
+| **Notebook widget** (`show_anndata()`, `cellucid_view()` in Jupyter) | The notebook kernel, through the notebook's own connection | Only between your browser and your notebook server (the app's code comes from app.cellucid.com; the data never goes there) | No — the widget's page is a viewer page (`?viewer=embedded`), which never loads analytics | Low: no port is opened; the token never appears in an address |
+| **Python or R browser-tab viewer** (`AnnDataViewer`, `serve_anndata()`, `cellucid_view()` in RStudio) | The local server the program started | Yes (browser ↔ that server, plus one WebSocket for commands and events) | No — a viewer page never loads analytics, and it is not at app.cellucid.com | Usually low on your own computer; on a shared machine every other user of it can read the served data (see {ref}`shared-machines`) |
 | **Community annotation** (GitHub sync) | GitHub API + repo contents, through Cellucid's auth proxy | Yes | That the feature was used | You are explicitly publishing annotations/votes to GitHub, in a file that names your GitHub numeric id and login and any profile fields you fill in; treat as public unless repo is private and access-controlled |
 | **AI agents** (the chat bar, Claude or ChatGPT through the connector, `cellucid mcp`) | Wherever the dataset is read from (any row above) | What an agent reads goes to its model's provider: names, counts, summaries, pictures of plots of groups and, unless the dataset is set to names and summaries only, values of cells and pictures that draw single cells; never the dataset's files | Nothing of the agent's work | The provider's terms apply to what it receives; see {ref}`privacy-agents` |
 
@@ -285,7 +285,7 @@ may also keep on disk is the app's own files, a catalog's `datasets.json` and
 default sessions (revalidated with the host before each use), and small
 provider API answers.
 
-On `www.cellucid.com`, any deployed copy, and a viewer the Python or R
+On `app.cellucid.com`, any deployed copy, and a viewer the Python or R
 package serves (at its own address, such as `http://127.0.0.1:8765`; never on
 the app's own development server), the app's own code is also kept by its code
 cache (`service-worker.js`): the scripts, stylesheets and fonts whose address
@@ -322,7 +322,7 @@ What matters for privacy:
 #### `localStorage` (persists until cleared)
 
 Contents:
-- theme preference (light/dark) (`cellucid_theme`)
+- theme preference (light, dark or system) (`cellucid_theme`, written only when you pick one)
 - viewer background preference (`cellucid_viewer_background`, written only when you pick one)
 - the antialiasing choice (`cellucid_antialias`)
 - whether the Session panel's **Subsampling** and **Data mapping** sections
@@ -361,7 +361,6 @@ Contents:
   (`cellucid:agent-relay:tab-secret`: 32 random bytes, made the first time
   you connect Claude or ChatGPT; the relay keeps only a value derived from
   it), until **Agents › Manage… › Forget this browser**
-- which quotation the start window showed last (`cellucid:start-quote`)
 - that this browser has opened Cellucid before (`cellucid:opened-before`, so
   only a first visit opens the sidebar scrolled to Coloring & filtering)
 - debug switches you set yourself in the browser console (`CELLUCID_DEBUG`,
@@ -725,7 +724,7 @@ Only what a link opens with no network, above, holds a public address, and
 never a signature, key or token.
 
 Where it is: inside your browser profile, in the storage the browser keeps
-for this site (`www.cellucid.com`, or the address you opened Cellucid at),
+for this site (`app.cellucid.com`, or the address you opened Cellucid at),
 managed by the browser on every system and in every browser — not a folder
 you can open from the file manager. Clearing the site's data in the browser
 removes it; a private or incognito window keeps none of it after the window
@@ -801,7 +800,7 @@ Think of network activity in three buckets:
 
 ### 1) Loading the app itself
 
-If you use `https://www.cellucid.com`, your browser downloads:
+If you use `https://app.cellucid.com`, your browser downloads:
 - HTML/CSS/JS assets
 - optional font assets
 
@@ -869,7 +868,7 @@ If you self-host the app, the “app host” changes, but the model is the same.
   Google or Microsoft with your sign-in. No Cellucid server is involved, and
   the sign-in stays in the tab's `sessionStorage`
   ({doc}`../b_data_loading/16_private_drive_onedrive`). The site's owner
-  registered `www.cellucid.com` with both (the public client IDs and Google's
+  registered `app.cellucid.com` with both (the public client IDs and Google's
   API key in `assets/js/data/sources/provider-config.js`), and with Google also
   `http://127.0.0.1:8765` and `http://localhost:8765`, the default address of
   `cellucid serve`, so Drive works there too. Whatever program holds port
@@ -1187,7 +1186,7 @@ taken first by another user is a related risk: `cellucid serve` on its default
 port 8765 is also where Google Drive sign-in is registered (see
 {ref}`analytics` and the Google Drive notes above).
 
-In the browser, only the hosted app's own pages (`https://www.cellucid.com` and
+In the browser, only the hosted app's own pages (`https://app.cellucid.com` and
 its bare apex) and pages on this machine (`localhost`, `127.0.0.1`, any port)
 may read a server's data across origins (CORS); a page of any other site,
 including other `cellucid.com` names, cannot.
@@ -1236,10 +1235,10 @@ practice is:
 Report a vulnerability to the contact in the
 [security policy](https://github.com/theislab/cellucid/security/policy), not
 in a public issue. The site publishes the same contact for automated tools at
-[www.cellucid.com/.well-known/security.txt](https://www.cellucid.com/.well-known/security.txt)
+[app.cellucid.com/.well-known/security.txt](https://app.cellucid.com/.well-known/security.txt)
 (RFC 9116). The plain-language summaries for visitors are the site's
-[privacy policy](https://www.cellucid.com/privacy.html) and
-[terms of use](https://www.cellucid.com/terms.html).
+[privacy policy](https://app.cellucid.com/privacy.html) and
+[terms of use](https://app.cellucid.com/terms.html).
 
 ---
 
@@ -1253,7 +1252,7 @@ Use this as a starting point for approvals and internal documentation.
    - This answer determines whether Google Analytics is active at all — see
      {ref}`analytics`. Only the app's own pages on the public host report; an
      embed in another web page, a notebook widget (which frames
-     www.cellucid.com) and a browser-tab viewer never do. For most review
+     app.cellucid.com) and a browser-tab viewer never do. For most review
      boards it is the first question.
 2) **Where is dataset content stored?**
    - local disk only vs remote server vs a link's host (GitHub, a repository, a cloud drive)
@@ -1303,7 +1302,7 @@ Use this as a starting point for approvals and internal documentation.
 
 **Likely causes (ordered):**
 1) You are using the hosted app (`cellucid.com`), so the app assets load over the network.
-2) You are on `www.cellucid.com`, so analytics beacons are being sent — see {ref}`analytics`.
+2) You are on `app.cellucid.com`, so analytics beacons are being sent — see {ref}`analytics`.
 3) You accidentally connected to a server or opened a link (dataset content truly loads over the network).
 
 **How to confirm**

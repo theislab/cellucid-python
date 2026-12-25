@@ -11,7 +11,7 @@ what to change
 - Every problem stops the call with an error of class `cellucid_argument_error`,
   whose message is the whole report and whose `code` names the rule broken
   (`"argument-embedding-rows"`): tell errors apart by `code`, never by the
-  words. cellucid-python's `ArgumentError` has the same codes. (A
+  words. The Python package's `ArgumentError` has the same codes. (A
   `priority_seed` out of its range is a `cellucid_subsample_error`, as any seed of
   a subsample is.) (A viewer raises
   `cellucid_viewer_error` too, for one that has stopped, does not answer or

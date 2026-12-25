@@ -36,7 +36,14 @@ There is no required bundler step to run it locally:
   benchmark, the figure renderers) in chunks of their own, every file named by
   its content (`<name>.<content hash>.js`). The boot script asks for the entry
   and every file it imports at startup at once, from the head
-  (`modulepreload`). A module that reads its own address (`import.meta`) is not
+  (`modulepreload`). The build divides the start into a few files of like size
+  ({ref}`the decision <testing-start-divided-into-few-files>`): however many
+  parts loaded on demand share its modules, it stays about a dozen files, and
+  `npm test` refuses a start of more than 24 or with a file over a third of it
+  (`tests/page-bundle-contract.test.mjs`). It also refuses a start that holds a
+  part the app asks for on demand, or over 71 % of the app's code
+  (`tests/startup-code-graph-contract.test.mjs`): what a first view does not
+  show is imported on demand through `loadAppCode` (`app/app-code.js`). A module that reads its own address (`import.meta`) is not
   bundled but imported at its versioned URL (`PAGE_EXTERNALS` in
   `scripts/build-page-bundle.mjs`, which names each with its reason): the
   worker scripts, the worker-start registry, the `utils/` modules these use
@@ -56,8 +63,8 @@ There is no required bundler step to run it locally:
   names the fonts, the generator writes the other preloads before the boot
   script); then the app's code; then the reader worker's, as `main.js` starts;
   and once the first view stands the analysis panel, Compute's engine and the
-  files kept to open with no network. With the start window over an empty
-  viewer the analysis panel's code waits for the reader's, and all of it waits
+  files kept to open with no network. With no dataset to open
+  the analysis panel's code waits for the reader's, and all of it waits
   for an opening that begins meanwhile (`data/opening-rest.js`).
 - The generator writes all of it (checklist item 5); the bundles are
   committed with the sources, so a host needs no build of its own.
@@ -88,17 +95,19 @@ Why this is required:
 ---
 
 (web-app-goes-live)=
-## How www.cellucid.com goes live
+## How app.cellucid.com goes live
 
 A push puts nothing live. GitHub Pages takes the site from the workflow
-`.github/workflows/deploy.yml` ("Deploy www.cellucid.com"), which asks one
+`.github/workflows/deploy.yml` ("Deploy app.cellucid.com"), which asks one
 question each time it runs, `scripts/deploy-decision.mjs`: which commit may go
 live now? The answer is the newest commit of `main`
 
 - that is newer than what the site serves, so the site never goes back by
   itself: made from it or, where `main` was amended and pushed again, made in
   its place;
-- whose tests passed (`test.yml`, "Web app tests");
+- whose tests passed (`test.yml`, "Web app tests"): the parts a push runs, all
+  of them ({ref}`ci-tiers`). A run that a newer push ended did not pass, and the
+  newer commit is the one that may go live;
 - whose viewer protocol ({ref}`viewer-protocol-number`) is the live page's
   already, or that of the newest `cellucid` on PyPI. A page that raised the
   number opens no viewer of a package without it, so it waits for the release.
@@ -122,7 +131,7 @@ PyPI, could not deploy, or was asked for a commit that may not go live.
 | `newest` | The newest commit of `main` the site has gone up to: another than `commit` while an older commit or a branch's is live |
 | `viewer_protocol` | The number of the viewer protocol the served page speaks |
 
-**By hand**: **Actions** → **Deploy www.cellucid.com** → **Run workflow**, on
+**By hand**: **Actions** → **Deploy app.cellucid.com** → **Run workflow**, on
 `main`.
 
 | Fields | What it does |
@@ -180,7 +189,7 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
    - If you edit the inline JSON-LD `<script type="application/ld+json">`, the CSP hash in `script-src` must be updated or the browser will block it.
 
 4) **Know what your hostname turns on**
-   - Analytics initializes **only** on `www.cellucid.com`, and not in a frame
+   - Analytics initializes **only** on `app.cellucid.com`, and not in a frame
      there. A deployment on any other hostname — including a staging copy of the
      production site — reports nothing, by design.
    - If you deploy an internal instance for sensitive data, that is the property
@@ -381,7 +390,9 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
        load as a navigation starts, so a page being left would report a
        failure. If the page hides, it ends silently; if the page stays (a key
        or pointer press on it, its return from the back/forward cache, or a
-       navigation the browser reports failed), the failure is said.
+       navigation the browser reports failed), the failure is said. A page
+       gone Back to before its code is in, which WebKit leaves standing with
+       its loads stopped, loads itself anew.
    - A page loaded just after a deploy may receive a file's previous bytes at
      its new URL (whether GitHub Pages purges its CDN is not measured, see
      {doc}`38_decisions_testing_and_hosted_runners/measurements`); a mismatch that fails to
@@ -451,8 +462,8 @@ This section highlights server behaviors that commonly break loading.
 
 ### 1) CORS: allow the app origin to fetch your dataset files
 
-If you load a dataset hosted at `https://example.org/my_datasets/` from `https://www.cellucid.com`, your dataset host must send CORS headers like:
-- `Access-Control-Allow-Origin: https://www.cellucid.com`
+If you load a dataset hosted at `https://example.org/my_datasets/` from `https://app.cellucid.com`, your dataset host must send CORS headers like:
+- `Access-Control-Allow-Origin: https://app.cellucid.com`
 
 For a development or internal server, you may choose to allow `*` (public datasets only).
 

@@ -39,14 +39,14 @@ snippets then open the dataset with your session on it
 ## Link
 
 A plain link to the public site, for example
-`https://www.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas`. It points
-at www.cellucid.com even when you are running your own copy of the app, and it
+`https://app.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas`. It points
+at app.cellucid.com even when you are running your own copy of the app, and it
 carries only the parameters that pick the dataset.
 
 (a-link-that-opens-a-session)=
 ## A link that opens a session
 
-`https://www.cellucid.com/?session=<address of a session file>` opens the
+`https://app.cellucid.com/?session=<address of a session file>` opens the
 session with the dataset it was saved on. The address says only where the file
 is; what you did is in the file, never in the link.
 
@@ -115,7 +115,7 @@ as a path.
 Markdown for a README, a wiki page or an issue:
 
 ```markdown
-[![Open in Cellucid](https://www.cellucid.com/assets/img/open-in-cellucid.svg)](https://www.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas)
+[![Open in Cellucid](https://app.cellucid.com/assets/img/open-in-cellucid.svg)](https://app.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas)
 ```
 
 It renders as a small badge that opens the dataset in one click — the same
@@ -127,7 +127,7 @@ exports (see {doc}`../b_data_loading/11_custom_dataset_repository`).
 HTML for a lab website, a project page or a paper's supplementary site:
 
 ```html
-<iframe src="https://www.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas"
+<iframe src="https://app.cellucid.com/?data=gh:owner/repo/exports&dataset=atlas"
         title="Cellucid: atlas" width="100%" height="640"
         style="border: 0;" allow="fullscreen" loading="lazy"></iframe>
 ```
@@ -136,12 +136,12 @@ HTML for a lab website, a project page or a paper's supplementary site:
   than 720 px the viewer uses its phone layout: the menu covers the whole frame
   while it is open, and the plot has the frame to itself when it is closed.
 - **Your visitors.** An embedded viewer sends no usage statistics about them and
-  sets no cookie: Google Analytics runs only on www.cellucid.com in a tab of
+  sets no cookie: Google Analytics runs only on app.cellucid.com in a tab of
   its own ({ref}`analytics`).
 - **Requirements.** The visitor's browser needs WebGL2, as for the app itself.
   `loading="lazy"` keeps the viewer from loading until the frame scrolls into
   view, so a long page stays fast.
-- **No start window.** An embedded viewer opens straight into the dataset and
+- **Only the dataset.** An embedded viewer has no **Start over**, and it
   leaves the keyboard to your page until the reader clicks into the frame.
 - **With a session.** An embed of a session's link opens the session as you
   saved it: a figure of your page the reader can turn, filter and ask. Nothing

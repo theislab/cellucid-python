@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 import yaml
@@ -95,11 +98,63 @@ def test_mypy_uses_each_ci_interpreter_and_ci_keeps_the_supported_boundaries() -
     )[0]
     assert re.search(r"(?m)^\s*python_version\s*=", mypy_section) is None
 
-    workflow = (REPOSITORY_ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
-    assert 'python: "3.11"' in workflow
-    assert 'python: "3.14"' in workflow
-    assert 'python: "3.10"' not in workflow
-    assert "python -m mypy src/cellucid" in workflow
+    _, steps = _workflow_steps("test.yml")
+    assert any(step.get("run") == "python -m mypy src/cellucid" for step in steps)
+    supported = sorted(re.findall(r'"Programming Language :: Python :: (3\.\d+)"', pyproject), key=lambda version: int(version[2:]))
+    ends = {supported[0], supported[-1]}
+    for event in ("push", "pull_request", "schedule", "workflow_dispatch"):
+        cells = _matrix_cells("test.yml", "test", event)
+        assert {cell["python"] for cell in cells if cell["os"] == "ubuntu-latest"} == set(supported), event
+        assert ends <= {cell["python"] for cell in cells if cell["os"] == "windows-latest"} <= set(supported), event
+
+
+def _in_workflow(value: Any, event: str) -> Any:
+    """``value`` of a workflow as a run of ``event`` has it. ``&&`` and ``||`` give an operand, as ``and`` and ``or`` do."""
+    expression = re.fullmatch(r"\$\{\{ (.*) \}\}", value) if isinstance(value, str) else None
+    if expression is None:
+        return value
+    github = SimpleNamespace(event_name=event, ref="refs/heads/main", run_id="7")
+    return eval(expression[1].replace("&&", " and ").replace("||", " or "), {"fromJSON": json.loads, "github": github})
+
+
+def _matrix_cells(name: str, job: str, event: str) -> list[dict[str, Any]]:
+    """The cells GitHub makes of a job's matrix for ``event``: the product of its lists without what ``exclude`` matches;
+    an ``include`` entry adds to the cells whose values it keeps, and is a cell of its own where it keeps none's."""
+    workflow, _ = _workflow_steps(name)
+    matrix = {key: _in_workflow(value, event) for key, value in workflow["jobs"][job]["strategy"]["matrix"].items()}
+    include, exclude = matrix.pop("include", []), matrix.pop("exclude", [])
+    # A matrix of `include` alone has no product.
+    product = [dict(zip(matrix, values, strict=True)) for values in itertools.product(*matrix.values())] if matrix else []
+    cells = [cell for cell in product if not any(entry.items() <= cell.items() for entry in exclude)]
+    made = len(cells)
+    for entry in include:
+        kept = [cell for cell in cells[:made] if all(cell[key] == entry[key] for key in entry.keys() & matrix.keys())]
+        for cell in kept:
+            cell.update(entry)
+        if not kept:
+            cells.append(dict(entry))
+    return cells
+
+
+def test_a_push_asks_for_one_mac_and_leaves_out_nothing_else() -> None:
+    """GitHub gives the organization five Macs at once, and a push of the web
+    app needs them; the other events run every cell."""
+    whole = _matrix_cells("test.yml", "test", "workflow_dispatch")
+    assert {cell["python"] for cell in whole if cell["os"] == "macos-latest"} == {"3.11", "3.12", "3.14"}
+    assert len({(cell["os"], cell["python"]) for cell in whole}) == len(whole), "no cell twice"
+    for event in ("pull_request", "schedule"):
+        assert _matrix_cells("test.yml", "test", event) == whole, event
+    push = _matrix_cells("test.yml", "test", "push")
+    assert [cell["python"] for cell in push if cell["os"] == "macos-latest"] == ["3.12"]
+    assert [cell for cell in push if cell["os"] != "macos-latest"] == [cell for cell in whole if cell["os"] != "macos-latest"]
+
+
+def test_a_newer_push_ends_the_older_run_and_nothing_ends_the_nightly() -> None:
+    concurrency = _workflow_steps("test.yml")[0]["concurrency"]
+    for event, ends in {"push": True, "pull_request": True, "schedule": False, "workflow_dispatch": False}.items():
+        assert _in_workflow(concurrency["cancel-in-progress"], event) is ends, event
+        name = concurrency["group"]
+        assert _in_workflow(name[name.index("${{") :], event) == ("refs/heads/main" if ends else "7"), event
 
 
 def _workflow_steps(name: str) -> tuple[dict, list[dict]]:
@@ -166,8 +221,8 @@ def test_ci_checks_out_every_sibling_the_tests_compare_with() -> None:
     reading a sibling that is not checked out would fail every job)."""
     from _web_root import _SIBLINGS
 
-    workflow, steps = _workflow_steps("test.yml")
-    job = workflow["jobs"]["test"]
+    job = _workflow_steps("test.yml")[0]["jobs"]["test"]
+    steps = job["steps"]
     assert job["env"]["CELLUCID_REQUIRE_SIBLINGS"] == "1"
     checkouts = {
         step["with"]["repository"]: step["with"]
@@ -184,7 +239,8 @@ def test_ci_checks_out_every_sibling_the_tests_compare_with() -> None:
 
 @pytest.mark.parametrize("name", ["test.yml", "pypi-publish.yml"])
 def test_each_workflow_that_runs_the_tests_checks_out_what_they_read_of_the_web_app(name: str) -> None:
-    _, steps = _workflow_steps(name)
+    jobs = _workflow_steps(name)[0]["jobs"].values()
+    (steps,) = [job["steps"] for job in jobs if any("python -m pytest" in str(step.get("run")) for step in job["steps"])]
     (checkout,) = [step["with"] for step in steps if step.get("with", {}).get("repository") == "theislab/cellucid"]
     assert checkout["sparse-checkout-cone-mode"] is False
     sparse = checkout["sparse-checkout"].split()
@@ -203,8 +259,9 @@ def test_ci_asks_r_in_one_cell_and_requires_it_there() -> None:
     instead of skipping)."""
     workflow, _ = _workflow_steps("test.yml")
     job = workflow["jobs"]["test"]
-    with_r = [cell for cell in job["strategy"]["matrix"]["include"] if cell.get("r") is True]
-    assert len(with_r) == 1, with_r
+    for event in ("push", "schedule"):
+        with_r = [cell for cell in _matrix_cells("test.yml", "test", event) if cell.get("r") is True]
+        assert with_r == [{"os": "ubuntu-latest", "python": "3.13", "r": True}], event
     assert job["env"]["CELLUCID_REQUIRE_R"] == "${{ matrix.r && '1' || '' }}"
     steps = job["steps"]
     at = {str(step.get("uses", step.get("run", ""))).split("@")[0]: index for index, step in enumerate(steps)}

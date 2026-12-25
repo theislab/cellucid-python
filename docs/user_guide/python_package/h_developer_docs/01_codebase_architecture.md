@@ -79,9 +79,9 @@ Most of the public API lives in `cellucid-python/src/cellucid/`:
 | `src/cellucid/_replay.py` | `cellucid.replay()` and `cellucid replay`: a saved history applied again on another file in the unseen page, and what it made written into a folder by the page's own exports | want to change what a replay writes; what a step does on another dataset is the web app's (`app/history/replay.js`) |
 | `src/cellucid/_agent_find.py` | which tools a request in words means, for an app that cannot search its tools |
 | `src/cellucid/_agent_search.py` | a file named without its place, looked for in the folders an agent may open from |
-| `src/cellucid/_agent_files.py` | the folders an agent may open from and write into, and the results folder, where a file never takes another's place | want to change which paths are allowed or how results are named |
+| `src/cellucid/_agent_files.py` | the folders an agent may open from and write into, and the results folder, where a file is written whole and never takes another's place | want to change which paths are allowed or how results are named |
 | `src/cellucid/_hidden_page.py` | the viewer's page where nobody sees it: the person's settings and the memory it is told, when it is ready, why it could not start, whether it may be ended | want to change what the unseen page starts with |
-| `src/cellucid/_hidden_browser.py` | an installed Chrome, Edge or Chromium without a window, driven over a pipe: finding it, its process, its messages (knows nothing of Cellucid) | want to change which browser is used or how it is started and ended |
+| `src/cellucid/_hidden_browser.py` | an installed Chrome, Edge or Chromium without a window, driven over a pipe: finding it, its process, its messages, the files a page hands it, kept in its own folder (knows nothing of Cellucid) | want to change which browser is used or how it is started and ended |
 | `src/cellucid/_agent_link.py` | a viewer's end for agents (`ViewerAgentPort`), the agents folder, and a published viewer found and driven from another process (`RemoteViewerLink`) | want to change how `cellucid mcp` reaches a viewer |
 | `src/cellucid/_agent_endpoint.py` | a viewer published to the agent apps of this computer: its record in the agents folder and the loopback endpoint another process drives it by. Loaded by a viewer, never by the start of `cellucid mcp` | want to change what a published viewer answers or refuses |
 | `src/cellucid/_addresses.py` | the web app's address, and the host and port a viewer is served at by default; no imports, so that the command line knows them without loading a server | want to change a default address |
@@ -141,7 +141,7 @@ the launch choices — see
 
 1) Python: `show_anndata()` prepares the dataset (an `AnnDataServer` that is
    never bound), creates a `viewerId` and `viewerToken`, and shows a `Widget`.
-2) Notebook: the widget's output frames `https://www.cellucid.com/?viewer=embedded`
+2) Notebook: the widget's output frames `https://app.cellucid.com/?viewer=embedded`
    and hands the page the id, the token and a `MessagePort`.
 3) Frontend: the viewer reads the data through the port (the widget relays
    each request to the kernel), opens its channel and says hello with its

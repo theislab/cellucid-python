@@ -27,7 +27,7 @@ There are two viewer classes with one API:
 
 - **`cellucid.Widget`** (`cellucid.jupyter.Widget`) — what
   `show_anndata(...)` creates and shows: a notebook widget in the cell's
-  output. The browser loads the app from `https://www.cellucid.com`, and the
+  output. The browser loads the app from `https://app.cellucid.com`, and the
   app reads the data from the kernel through the notebook's own connection.
   No port, no server.
 - **`cellucid.AnnDataViewer`** — the same API for a viewer in a browser tab of
@@ -244,7 +244,7 @@ Start with: {doc}`08_debugging_mental_model_where_to_look`.
 Likely causes (ordered):
 1) The notebook front end does not show widgets (`anywidget` missing where
    the notebook server runs).
-2) The browser cannot load the app from `https://www.cellucid.com` (the output
+2) The browser cannot load the app from `https://app.cellucid.com` (the output
    says so).
 
 How to confirm:
@@ -254,7 +254,7 @@ How to confirm:
 
 Fix:
 - Install `anywidget` where the notebook server runs, and reload.
-- Allow `https://www.cellucid.com`, or host a copy and pass `web_source_url=`.
+- Allow `https://app.cellucid.com`, or host a copy and pass `web_source_url=`.
 
 ### Symptom: “`viewer.stop()` doesn’t seem to do anything”
 

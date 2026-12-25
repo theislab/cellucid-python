@@ -20,17 +20,17 @@ view: a node a group, at the group's centroid in the embedding the view
 shows, and an edge between two joined groups. Read on the cells, it shows
 which groups lead into which.
 
-```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-light.svg
-:alt: Placeholder for a screenshot of the PAGA graph block of the Visualization panel: Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node size, Edge width and Opacity, and the status line under them.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-light.png
+:alt: The PAGA graph block of the Visualization panel in the light theme: Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node size, Edge width and Opacity, and the status line under them.
+:width: 488px
 
 The **PAGA graph** block, with the edges of a connectivity of 0.10 and more
 drawn.
 ```
 
-```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-dark.svg
-:alt: Placeholder for a screenshot of the same PAGA graph block in the dark theme.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-dark.png
+:alt: The PAGA graph block of the Visualization panel in the dark theme: Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node size, Edge width and Opacity, and the status line under them.
+:width: 488px
 
 The same block in the dark theme.
 ```
@@ -87,9 +87,9 @@ short.
   embedding draws the graph at that embedding's centroids. A group none of
   whose cells has a place in the embedding has no node.
 
-```{figure} ../../../_static/screenshots/web_app/paga-overlay-tree-hollow.svg
-:alt: Placeholder for two screenshots of the Pancreas UMAP: the PAGA graph with Edges set to Tree, and the graph with the Alpha and Beta clusters hidden by their legend, their nodes drawn hollow.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-tree-hollow.png
+:alt: The Pancreas UMAP with the PAGA graph's Edges set to Tree, and the Alpha and Beta clusters hidden by their legend, their nodes drawn hollow.
+:width: 1440px
 
 **Tree** alone; and two clusters hidden by the legend, their nodes hollow.
 ```
@@ -122,9 +122,9 @@ If the graph could not be read or drawn, nothing is drawn, the line says
 once. The switch stays on, as you set it; change any control of the graph to
 try again.
 
-```{figure} ../../../_static/screenshots/web_app/paga-overlay-3d-grid.svg
-:alt: Placeholder for two screenshots: the PAGA graph in a 3D view of the Pancreas UMAP, and a two-view grid drawing it over a UMAP and over the diffusion components.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-3d-grid.png
+:alt: Two views side by side, each drawing the PAGA graph of the clusters with one set of settings: the Pancreas UMAP in 3D, and the diffusion map in 3D (its components 2, 3 and 4 as the view names them), in focus.
+:width: 1440px
 
 The graph in 3D, and in a grid of two views with one set of settings.
 ```
@@ -141,9 +141,9 @@ record name the graph each panel draws. In an SVG each node and edge is a
 group named by its categories, so an editor can tell them apart
 ({doc}`../k_figure_export/06_edge_cases`).
 
-```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.svg
-:alt: Placeholder for an exported figure of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1 and its row in the legend.
-:width: 480px
+```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.png
+:alt: The Figure export panel's preview of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1, and its row in the legend.
+:width: 962px
 
 A figure with the PAGA graph, and its key in the legend.
 ```

@@ -155,7 +155,7 @@ What “connect” means:
   - `annotations/moderation/merges.schema.json`
   - `annotations/users/`
 - the three schema files must be exactly the
-  [cellucid-annotation](https://github.com/theislab/cellucid-annotation)
+  [`cellucid-annotation`](https://github.com/theislab/cellucid-annotation)
   template's, which Cellucid checks by their Git blob ids without downloading
   them; a schema that differs stops the Pull with a message naming the file to
   copy again

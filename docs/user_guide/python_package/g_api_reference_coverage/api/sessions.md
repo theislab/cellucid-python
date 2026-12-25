@@ -322,7 +322,7 @@ checks the whole file, as the web app does before it applies anything:
 - every chunk inflated to exactly its declared size (zip-bomb protection);
 - every array against its digest, every value against its hash;
 - every record against the history model (`history_model.schema.json`, byte
-  for byte the web app's and cellucid-r's);
+  for byte the web app's and `cellucid-r`'s);
 - every history's tree whole: one root, branches that are lines from their
   fork step to their tip, groups that are runs of consecutive steps holding
   whole turns, unique names, the head on the active branch's path;
@@ -333,12 +333,12 @@ checks the whole file, as the web app does before it applies anything:
 Each refusal is one sentence starting *This session file is damaged:* and
 saying what. A file written by a newer Cellucid than this package is refused
 as newer, never as damaged: *This session was written by a newer Cellucid
-(X) than this package reads (Y); update the cellucid package to read it.*
+(X) than this package reads (Y); update the Cellucid package to read it.*
 
 Every refusal raises {class}`~cellucid.SessionFileError` (a `ValueError`)
 whose `code` names the rule the file breaks, as the web app's reader names it
 (`"session-chunk-twice"`, `"history-unknown-field"`, `"bundle-signature"`);
-cellucid-r refuses the same file by the same code. A few rules only the
+`cellucid-r` refuses the same file by the same code. A few rules only the
 packages check have codes of theirs (`"session-newer"`, `"session-too-deep"`,
 listed in their `tests/fixtures/refusal_codes.json`). The web app's
 `tests/fixtures/session-refusal-conformance.json` holds damaged copies of the

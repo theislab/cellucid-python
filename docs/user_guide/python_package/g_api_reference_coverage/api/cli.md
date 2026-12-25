@@ -87,12 +87,12 @@ once from the start.
 | `--port, -p` | Port to bind | Use a different port if 8765 is busy; `--port 0` takes any free port |
 | `--host, -H` | Host to bind to | Default `127.0.0.1`, which no other machine can reach. `0.0.0.0` accepts connections on every interface, which is what a compute node needs when a tunnel terminates on a different machine such as a cluster login node. A non-loopback bind has no authentication: every user who can reach the port reads the dataset |
 | `--allowed-host HOST` | Extra exact `Host` name this server answers to, and accepts notebook viewer pages from; repeat per name | Needed only behind a reverse proxy; one bare DNS name or IP address, no port, scheme, or wildcard |
-| `--cache-bytes BYTES` | Bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out | Default a 64th of the memory this process may use; `0` keeps nothing; `serve_anndata(cache_bytes=)` and cellucid-r's `cache_bytes` alike |
+| `--cache-bytes BYTES` | Bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out | Default a 64th of the memory this process may use; `0` keeps nothing; `serve_anndata(cache_bytes=)` and `cellucid-r`'s `cache_bytes` alike |
 | `--no-browser` | Don’t auto-open a browser tab | Helpful on remote servers |
 | `--quiet, -q` | Minimal output | Mutually exclusive with `--verbose` |
 | `--verbose, -v` | Debug logging | Useful for troubleshooting; also prints the traceback for any failure |
 | `--no-web-ui` | Serve the data endpoints without the web app | For machines with no outbound network access |
-| `--web-source-url URL` | Where the web app is downloaded from | without it `https://www.cellucid.com` |
+| `--web-source-url URL` | Where the web app is downloaded from | without it `https://app.cellucid.com` |
 | `--web-cache-dir PATH` | The folder the web app is kept in | without it this user's cache folder |
 | `--latent-key KEY` | The `obsm` latent space (scVI, PCA) the outlier filter measures in | never a 2D/3D layout; without it the file's own `latentKey`, else none (the filter waits for one in Data mapping) |
 | `--centroid-min-points N` | The fewest cells a category needs for the outlier filter to measure it | without it the file's own `centroidMinPoints`, else 10; stored quantiles written for another number are computed again in the browser |
@@ -359,7 +359,7 @@ Fix:
 
 ---
 
-### Symptom: “zsh: command not found: cellucid”
+### Symptom: “`zsh: command not found: cellucid`”
 Fix:
 - Ensure the package is installed in the current environment: `pip install cellucid`
 - If you’re inside a virtualenv/conda env, activate it before running `cellucid`.

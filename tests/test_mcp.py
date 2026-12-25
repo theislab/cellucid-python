@@ -27,14 +27,13 @@ import queue
 import re
 import sys
 import threading
-import time
 import urllib.parse as urllib_parse
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from _mcp_client import PROTOCOLS, NothingCame, StdioClient, server_env
+from _mcp_client import PATIENCE, PROTOCOLS, NothingCame, StdioClient, server_env
 from _refusals import refused
 from _serverless_viewer import serverless_viewer
 from _viewer_channel_client import TEXT, FakeViewer, binary_event
@@ -112,7 +111,7 @@ def test_mcp_tools_json_is_the_web_connectors_list_for_this_packages_catalogue()
     assert document["statusTool"]["name"] == _fixture()["server"]["statusTool"]
     assert document["statusTool"]["name"] not in {tool["name"] for tool in document["tools"]}
     assert "a Cellucid viewer on this computer" in document["instructions"]
-    assert "https://www.cellucid.com" not in document["instructions"]
+    assert "https://app.cellucid.com" not in document["instructions"]
     # Every tool name the instructions use exists.
     names = {tool["name"] for tool in [*_listed(), *document["findTools"]]}
     assert len(names) == len(_listed()) + 2
@@ -372,12 +371,10 @@ class FakePage:
     def result(self, request_id: str, result: dict[str, Any]) -> None:
         self.socket.send_binary(binary_event({"type": "agent_result", "requestId": request_id}, json.dumps(result).encode()))
 
-    def next_command(self, kind: str, timeout: float = 10.0) -> dict[str, Any]:
-        deadline = time.monotonic() + timeout
-        while True:
-            command = self.commands.get(timeout=max(0.01, deadline - time.monotonic()))
-            if command["type"] == kind:
-                return command
+    def next_command(self, kind: str, timeout: float = PATIENCE) -> dict[str, Any]:
+        while (command := self.commands.get(timeout=timeout))["type"] != kind:
+            pass
+        return command
 
     def close(self) -> None:
         self._stop.set()
@@ -1263,10 +1260,9 @@ def test_a_connection_to_the_endpoint_that_sends_nothing_is_closed(monkeypatch: 
     monkeypatch.setattr(agent_endpoint._EndpointHandler, "timeout", 0.3)
     with _published_viewer() as (_viewer, _port):
         parts = urllib_parse.urlsplit(agent_link.discover_viewers()[0]["endpoint"])
+        # Nothing but the server's own end of the wait closes it: a server that held it would leave this one waiting.
         with socket.create_connection((parts.hostname, parts.port), timeout=10) as idle:
-            started = time.monotonic()
             assert idle.recv(1) == b""
-            assert time.monotonic() - started < 5
     assert agent_endpoint._EndpointHandler.timeout == 0.3
     monkeypatch.undo()
     assert agent_endpoint._EndpointHandler.timeout == agent_endpoint.CONNECTION_IDLE_SECONDS

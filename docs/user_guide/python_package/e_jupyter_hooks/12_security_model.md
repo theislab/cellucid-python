@@ -30,7 +30,7 @@ everything, each authenticated by what carries it:
 
 What leaves the kernel: the dataset's bytes the viewer reads, only to the
 page in the widget's output. The app itself comes from `web_source_url`
-(`https://www.cellucid.com` by default) and runs in your browser; your data is
+(`https://app.cellucid.com` by default) and runs in your browser; your data is
 not uploaded anywhere. A copy of the app you host can be named with
 `web_source_url=`.
 

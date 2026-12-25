@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import socket
+import tomllib
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
 import pandas as pd
 import pytest
+from _no_names import NameAsked
 from _refusals import refused
 from _stand_in_server import StandInServer
+from _web_root import assert_shared_file
 from anndata import AnnData
 
 
@@ -53,6 +57,74 @@ def test_http_server_uses_the_platforms_nonsharing_port_policy() -> None:
                 contender.bind(server.server_address)
     finally:
         server.server_close()
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+def test_a_server_starts_without_asking_for_the_name_of_its_address(host: str) -> None:
+    """Where nobody tells it, as on a Mac on a VPN or without a network, the
+    question takes half a minute. No server of the suite is told one
+    (``_no_names.py``): not this one, nor one of a viewer, of an unseen page or
+    of ``cellucid mcp``."""
+    from cellucid._server_base import CellucidHTTPServer
+
+    with pytest.raises(NameAsked):
+        socket.getfqdn(host)
+    server = CellucidHTTPServer((host, 0), BaseHTTPRequestHandler)
+    try:
+        assert (server.server_name, server.server_port) == server.server_address == (host, server.socket.getsockname()[1])
+    finally:
+        server.server_close()
+
+
+def test_a_port_of_the_systems_choice_is_one_that_browsers_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows may be set to give any port from 1025 on, and browsers refuse
+    some of those whoever listens there: the page's address would not open."""
+    from cellucid import _server_base
+    from cellucid._addresses import DEFAULT_PORT
+
+    # The web app's list, which a wheel holds.
+    assert_shared_file("src/cellucid/browser_refused_ports.json", "tests/fixtures/browser-refused-ports.json")
+    pyproject = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "browser_refused_ports.json" in pyproject["tool"]["setuptools"]["package-data"]["cellucid"]
+    assert [port for port in (1723, 6000, 10080, DEFAULT_PORT) if _server_base.browsers_refuse(port)] == [1723, 6000, 10080]
+    given: list[int] = []
+
+    def the_first_two(port: int) -> bool:
+        given.append(port)
+        return len(given) <= 2
+
+    monkeypatch.setattr(_server_base, "browsers_refuse", the_first_two)
+    server = _server_base.CellucidHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        # Each refused one is held until the end, so none is given twice.
+        assert len(set(given)) == len(given) == 3
+        assert given[-1] == server.server_port == server.server_address[1] == server.socket.getsockname()[1]
+        for port in given[:2]:
+            with socket.socket() as again:
+                again.bind(("127.0.0.1", port))
+    finally:
+        server.server_close()
+
+
+def test_a_refused_port_that_was_asked_for_is_served_and_said_even_when_quiet(capsys: pytest.CaptureFixture[str]) -> None:
+    from cellucid._server_base import browsers_refuse, refused_port_notice
+    from cellucid.anndata_server import AnnDataServer, ServerBindError
+
+    # Another program of this machine may hold one of them.
+    for port in filter(browsers_refuse, range(1024, 65536)):
+        server = AnnDataServer(_anndata(), port=port, quiet=True, serve_web_ui=False, dataset_name="Port", dataset_id="port")
+        try:
+            server.start(blocking=False)
+        except ServerBindError:
+            continue
+        break
+    try:
+        assert server.port == port
+        said = capsys.readouterr().out.strip()
+        assert said == refused_port_notice(port)
+        assert f"port {port}:" in said
+    finally:
+        server.stop()
 
 
 def test_anndata_server_publishes_the_exact_os_assigned_port() -> None:

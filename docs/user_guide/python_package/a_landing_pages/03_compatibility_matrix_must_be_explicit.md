@@ -10,7 +10,7 @@ needs:
 - **In a notebook cell** — {func}`~cellucid.show_anndata` returns a
   {class}`~cellucid.jupyter.Widget` (an [anywidget](https://anywidget.dev)).
   The widget frames the Cellucid app, which the browser loads from
-  `https://www.cellucid.com`, and connects it to the kernel through the
+  `https://app.cellucid.com`, and connects it to the kernel through the
   notebook's own connection. No port is opened and no proxy is involved.
 - **In a browser tab of its own** — {class}`~cellucid.AnnDataViewer`,
   {func}`~cellucid.serve_anndata` and `cellucid serve` start a small server on
@@ -41,7 +41,7 @@ What a notebook needs:
    installs it in the kernel's environment, the same one in most setups).
    VS Code, Colab, marimo and Databricks bring their own.
 2. **The browser can load the app** from `web_source_url`
-   (`https://www.cellucid.com` by default). The browser loads it, not the
+   (`https://app.cellucid.com` by default). The browser loads it, not the
    kernel: a compute node without internet is fine, a laptop without internet
    is not. An institution can host a copy and pass `web_source_url=`.
 
@@ -70,13 +70,13 @@ Recipes: {doc}`../d_viewing_apis/12_remote_servers_ssh_tunneling_and_cloud` and
 | `show_anndata(...)` (notebook widget) | The **browser** loads the app from `web_source_url` | The kernel downloads nothing. |
 | `cellucid serve data.h5ad`, `AnnDataViewer`, `serve_anndata` | Yes, at startup (the **kernel/server** machine) | The server downloads, byte-verifies and publishes the app's exact build before it binds. |
 | `cellucid serve ... --no-web-ui` | No | Data endpoints only; open them from the hosted app. |
-| Hosted web app (`www.cellucid.com`) | Yes | The browser loads the website directly. |
+| Hosted web app (`app.cellucid.com`) | Yes | The browser loads the website directly. |
 | Hooks/events after a viewer has started | No further download | They travel on the viewer channel. |
 
 ## Edge cases (things that look like “bugs”)
 
 - **Ad blockers / strict corporate CSP** can stop the browser from loading
-  `https://www.cellucid.com` inside a notebook output; the output says the app
+  `https://app.cellucid.com` inside a notebook output; the output says the app
   did not load. Host a copy and pass `web_source_url=`.
 - **Port collisions** (browser-tab viewers only): `AnnDataViewer` without
   `port=` takes 8765 or the next free port and prints a note (Google Drive
@@ -103,7 +103,7 @@ Recipes: {doc}`../d_viewing_apis/12_remote_servers_ssh_tunneling_and_cloud` and
 
 ### Symptom: the output says the app did not load
 
-**Likely cause:** the browser cannot reach `https://www.cellucid.com` (network
+**Likely cause:** the browser cannot reach `https://app.cellucid.com` (network
 policy, offline laptop).
 
 **Fix:** allow the address, or host a copy of the app and pass

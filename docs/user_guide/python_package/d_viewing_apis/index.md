@@ -1,4 +1,4 @@
-# Viewing APIs (cellucid serve / serve_anndata / show_anndata + loading options)
+# Viewing APIs (`cellucid serve` / `serve_anndata` / `show_anndata` + loading options)
 
 Cellucid is a **web app** (WebGL viewer UI). `cellucid-python` gives you **Python + CLI entry points** to open that viewer against *your data*.
 
@@ -89,7 +89,7 @@ viewer = show_anndata("pbmc_cellucid.h5ad", height=600)  # written by cellucid.p
 By design, the Python server serves **both**:
 
 1) your data: the AnnData store's bytes under `/_cellucid/anndata/`, which the viewer reads itself with range requests, and
-2) the **web app** (HTML/JS/CSS), from a copy of `https://www.cellucid.com` it keeps on this computer.
+2) the **web app** (HTML/JS/CSS), from a copy of `https://app.cellucid.com` it keeps on this computer.
 
 One origin for both avoids HTTPS→HTTP mixed content and keeps the networking
 simple. The first start downloads the app (about 7 MB); later ones fetch what
@@ -99,9 +99,9 @@ changed, and work with no network. `web_cache_dir=...` names the folder.
 ## Relationship to the web app + other repos
 
 - **Cellucid (web app)** is the UI you interact with.
-- **cellucid-python** (this documentation) is how you run servers, write Cellucid-ready AnnData files, and embed the viewer in notebooks.
-- **cellucid-annotation** is a separate repo for community annotation workflows (publish/vote/audit).
-- **cellucid-r** writes the same Cellucid-ready AnnData from R
+- **The Python package** (`cellucid-python`, this documentation) is how you run servers, write Cellucid-ready AnnData files, and embed the viewer in notebooks.
+- **`cellucid-annotation`** is a separate repo for community annotation workflows (publish/vote/audit).
+- **The R package** (`cellucid-r`) writes the same Cellucid-ready AnnData from R
   (`cellucid_prepare()`) and has its own viewer and server (`cellucid_view()`,
   `cellucid_serve()`) on the same viewer channel; this chapter documents the
   Python ones. See {doc}`../../r_package/index` for R workflows.

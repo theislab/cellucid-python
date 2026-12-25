@@ -270,7 +270,7 @@ of a chosen panel is no measure of its depth. Proteins normalized by DSB
 **Saved into an AnnData**, a result is scanpy's `uns['rank_genes_groups']`,
 whose `params` cannot say the values tested. The save says them beside it: in the
 result's row ("Tested on X normalized to 10,000, then log1p.") and in the record
-`cellucid.analyses_applied(adata)` reads (cellucid-r:
+`cellucid.analyses_applied(adata)` reads (`cellucid-r`:
 `cellucid_analyses_applied()`), with the total and where the cells' own totals
 came from. `sc.pp.normalize_total` to that total, then `sc.pp.log1p`, makes them
 from the stored counts

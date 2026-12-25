@@ -46,6 +46,8 @@ agent, and undo its whole turn, from the viewer.
 
 With uv installed: the first line fetches Cellucid, so that the app does
 not wait for it, the second is for Claude Code, the third for Codex and ChatGPT.
+The last two need `git`; without it, add
+[the command](#any-app-the-command) to the app's own list of servers.
 
 ```bash
 uvx --python ">=3.11,<3.15" cellucid --version
@@ -61,10 +63,13 @@ The plugin holds two things: how to start Cellucid without a window
 from counts to figures and a methods text. The agent reads the skill when you ask
 for an analysis. Every start takes the newest release of Cellucid.
 
-- **Claude Code asks before it uses a tool it has not used yet.** To allow all of
-  Cellucid's at once, add `mcp__plugin_cellucid_cellucid` to the allowed rules
-  (`/permissions`). What Cellucid itself asks you
-  ([below](#what-you-see-and-what-you-decide)) is still asked.
+- **Claude Code asks once for all of Cellucid's own tools.** When you ask for an
+  analysis, it asks whether it may use the skill `cellucid:analyze`. Say yes, and it
+  works with Cellucid's tools without asking for each, until it has answered you. In
+  your next messages it asks for each tool again. To end that too, add
+  `mcp__plugin_cellucid_cellucid` to the allowed rules (`/permissions`). The tools of
+  others are not part of either, and what Cellucid itself asks you
+  ([below](#what-you-see-and-what-you-decide)) is always asked.
 - **With other options**, such as folders of your own or
   [names and summaries only](#privacy), turn the plugin's server off (in Claude Code
   under `/mcp`) and add the command yourself (the skill stays):
@@ -251,7 +256,8 @@ file could bring any file of your computer into the viewer that way.
 named no folder, made when the first file is written; or into the folder you name ("put them in `figures/`"). A file
 never takes another's place: where a name is taken, the new one gets a number,
 so neither your dataset nor an earlier result is written over. Each answer says
-where its file is.
+where its file is, or why it could not be written. Without a window a file is made in the
+folder of temporary files first, and only whole ones come into yours.
 
 **On Windows an open file stays as it is.** Neither the dataset nor a file read
 beside it can be replaced or deleted while the viewer has it open: open another
@@ -319,7 +325,7 @@ in a Jupyter notebook's output (the R kernel runs no server between cells).
   link or an accession, and go on from a session file. A path also names a dataset in
   the viewer's own tools that take one: the reference that cells are mapped onto
   (`compute_ingest`), another dataset to open with a share of its cells
-  (`dataset_open`). (With cellucid-r's server, name a
+  (`dataset_open`). (With `cellucid-r`'s server, name a
   dataset there as in the app: a sample, one of your datasets, a link.)
 - The samples of the app: "which samples are there", "open the pancreas sample".
   Nothing has to be open for it, so it is a way to try an agent with no file at
@@ -392,7 +398,7 @@ set in that app.
 | "The Cellucid viewer page did not take the call…" | The page is older than the package: reload it. |
 | "The Cellucid viewer's page went…" | The page was reloaded or closed during the call; the agent reads the history before trying again. |
 | "The agents folder … is not this user's alone…" | Another user owns the folder or others may write in it: `chmod 700` it, or set `CELLUCID_AGENTS_DIR`. |
-| The app lists no Cellucid tools | Quit it and open it again (in a terminal: in a new window), so that it finds a `uvx` installed meanwhile. Claude Code keeps a start that failed as failed for some minutes: `/mcp` > **Reconnect** tries again at once. In Codex and ChatGPT, give `[mcp_servers.cellucid]` in `~/.codex/config.toml` the whole path of `uvx`, as [the setup page](https://www.cellucid.com/setup.md) does. Then check the app's MCP log (stderr carries everything `cellucid mcp` says; stdout is the protocol). |
+| The app lists no Cellucid tools | Quit it and open it again (in a terminal: in a new window), so that it finds a `uvx` installed meanwhile. Claude Code keeps a start that failed as failed for some minutes: `/mcp` > **Reconnect** tries again at once. In Codex and ChatGPT, give `[mcp_servers.cellucid]` in `~/.codex/config.toml` the whole path of `uvx`, as [the setup page](https://app.cellucid.com/setup.md) does. Then check the app's MCP log (stderr carries everything `cellucid mcp` says; stdout is the protocol). |
 
 ## Related
 

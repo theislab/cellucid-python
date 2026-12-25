@@ -55,9 +55,9 @@ else is there: the cells, the genes and their counts. You could press
 neighbors first, with their defaults, on every cell. The steps below do the
 same one at a time, so you see each result, and leave the poor cells out first.
 
-```{figure} ../../../_static/screenshots/analysis/compute-empty-view.svg
-:alt: Placeholder for a screenshot of the empty view of the 10k PBMC sample just opened: the line No map yet with its Make a UMAP button and (i), and the sidebar's Analysis panel closed.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-empty-view.png
+:alt: The 10k PBMC sample just opened, a raw Cell Ranger file with no embedding: in the view the line No map yet with its Make a UMAP button and (i), and in the sidebar Map with the same button, and nothing to color by yet but the genes.
+:width: 1440px
 
 The 10k PBMC sample just opened: a raw Cell Ranger file, with no embedding.
 ```
@@ -79,9 +79,9 @@ plot is the histogram of the two; under **Plot**, choose **Total counts against
 genes**, which colors each cell by its mitochondrial share: the cells with few
 counts, few genes and a high share are dying or broken.
 
-```{figure} ../../../_static/screenshots/analysis/compute-qc-metrics-counts-against-genes.svg
-:alt: Placeholder for a screenshot of a QC metrics result's details on the 10k PBMC sample, its plot Total counts against genes with each cell colored by its mitochondrial share, Expand below it.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-qc-metrics-counts-against-genes.png
+:alt: A QC metrics result opened in Computed on the 10k PBMC sample: its plot Total counts against genes, each cell colored by its mitochondrial share, with Expand below it.
+:width: 448px
 
 Total counts against genes, each cell colored by its mitochondrial share.
 ```
@@ -104,9 +104,9 @@ about **552** or above about **6,570** genes, or with a top-20 share outside
 **15.0%** to **37.4%**; a mitochondrial outlier above a mitochondrial share of
 about **15.5%**.
 
-```{figure} ../../../_static/screenshots/analysis/compute-qc-flags-thresholds.svg
-:alt: Placeholder for a screenshot of a QC flags result's details on the 10k PBMC sample: the plot Thresholds per sample, a histogram of log1p_total_counts with its lower and upper bounds dashed, and the Metric and Group picks above it.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-qc-flags-thresholds.png
+:alt: A QC flags result opened in Computed on the 10k PBMC sample: the plot Thresholds per sample, the histogram of log1p_total_counts with its lower and upper bounds dashed, and the Metric and Group picks above it.
+:width: 448px
 
 The thresholds of one metric, its bounds dashed.
 ```
@@ -124,9 +124,9 @@ From here every form is on the cells that stayed: its **Cells** is on
 *Automatic: Visible cells*, and the line above Run says
 `10,565 of 11,769 cells`.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-outliers-hidden.svg
-:alt: Placeholder for a screenshot of the Coloring and filtering panel on the 10k PBMC sample, colored by the field outlier, its legend with true unticked and false ticked, and the count of visible cells, 10,565.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-outliers-hidden.png
+:alt: The Coloring and filtering panel on the 10k PBMC sample colored by the field outlier: its legend with true unticked and false ticked, and the count of the cells left visible.
+:width: 532px
 
 The flagged cells hidden: `true` unticked in the legend of `outlier` (and of
 `mt_outlier`).
@@ -146,9 +146,9 @@ Its plot, **Deviance of each gene**, shows the deviance of each of those genes
 against its rank, the 4,000 selected apart from the rest and the cut dashed: a long tail of
 genes with little deviance is what the selection leaves out.
 
-```{figure} ../../../_static/screenshots/analysis/compute-gene-selection-deviance.svg
-:alt: Placeholder for a screenshot of a gene selection result's details on the 10k PBMC sample: the plot Deviance of each gene, the binomial deviance of every gene in at least 20 cells against its rank, the 4,000 selected genes apart from the rest and the cut dashed.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-gene-selection-deviance.png
+:alt: A gene selection result opened in Computed on the 10k PBMC sample: the plot Deviance of each gene, the binomial deviance of every gene in at least 20 cells against its rank, the 4,000 selected apart from the rest and the cut dashed.
+:width: 448px
 
 The deviance of every gene in at least 20 cells against its rank; the 4,000 selected stand apart.
 ```
@@ -168,9 +168,9 @@ the variance each component explains (the first, **13.9%**), with the elbow
 where the curve flattens. The elbow does not say how many components to use:
 smaller cell types often need the later ones, and neighbors read all 50.
 
-```{figure} ../../../_static/screenshots/analysis/compute-pca-variance.svg
-:alt: Placeholder for a screenshot of a PCA result's details on the 10k PBMC sample: the plot Variance by component, a bar for each of the 50 components with the cumulative share as a line, the elbow and the components neighbors read marked.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-pca-variance.png
+:alt: A PCA result opened in Computed on the 10k PBMC sample: the plot Variance by component, a bar for each of the 50 components with the cumulative share as a line, the elbow marked.
+:width: 448px
 
 The variance of each component, the elbow marked.
 ```
@@ -189,9 +189,9 @@ clusters, and the view is colored by them (`obs['leiden']`). How many depends
 on the resolution and the seed, not on the browser: the populations below are
 what they hold.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-umap-leiden.svg
-:alt: Placeholder for a screenshot of the 10k PBMC sample's computed UMAP in the view, colored by the Leiden clusters, with the legend of the clusters in the sidebar.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-umap-leiden.png
+:alt: The 10k PBMC sample's computed UMAP in the view, colored by its Leiden clusters, with the legend of the clusters in the sidebar.
+:width: 1440px
 
 The computed UMAP, colored by the Leiden clusters.
 ```

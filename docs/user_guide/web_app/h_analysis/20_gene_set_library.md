@@ -244,7 +244,8 @@ version, and your own files opened in this browser. It downloads no file of them
 
 | What you see | Why | What to do |
 |---|---|---|
-| **The library cannot be reached** | no connection, and the list was never read in this browser | connect once, or open a file of your own; a file kept already works without a connection. **Run** stays on in Enrichment, Ligand-receptor and the other methods that read a file of the library: pressing it is the next try |
+| **The library cannot be reached** | no connection, and the list was never read in this browser, or the browser's storage does not say whether it was (the refusal says which) | connect once, or open a file of your own; a file kept already works without a connection. **Run** stays on in Enrichment, Ligand-receptor and the other methods that read a file of the library: pressing it is the next try |
+| **No answer from storage** | the browser does not give back a file of your own that you opened on an earlier visit | wait: the form asks again once the browser answers. Or open the file again. If it lasts, restart the browser |
 | An entry says **needs a connection** | it is not in this browser | connect once: it is then kept |
 | **The download … stopped** | the connection broke | press **Run** again; nothing was kept of the first try |
 | **Not in this browser: open it again** | a step names a file of yours that was left out of the session, or removed; **Run** is off (*Cannot run as set*) until it is here | open the same file again; it is recognized by its content |

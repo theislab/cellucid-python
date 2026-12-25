@@ -50,7 +50,7 @@ once ({doc}`../b_data_loading/index`).
 
 The sample picker opens Suo from the web, where nothing can be written back.
 To refine it in place, take its folder: clone
-[cellucid-datasets](https://github.com/theislab/cellucid-datasets) (or
+[`cellucid-datasets`](https://github.com/theislab/cellucid-datasets) (or
 download it as a ZIP and unpack it), and find `anndata/suo.zarr`. Work on a
 copy of that folder if you want to keep the original as it is.
 
@@ -80,9 +80,9 @@ cleanly, the view is colored by the new column `leiden_R`, and the line says
 `Split at resolution …`. Its (i) names the cell type, the resolution and the
 clusters it made.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-suo-cut-line.svg
-:alt: Placeholder for a screenshot of Suo's 2D UMAP colored by cell_type, a line drawn across the long axis of one cell type, and the Clustering row with Draw on the plot on, Cut chosen, the line saying Finding the resolution.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-suo-cut-line.png
+:alt: Suo's 2D UMAP colored by cell_type, a line being drawn across Primitive erythrocyte, the pink cell type at the top, and the Clustering row with Draw on the plot on and Cut chosen.
+:width: 1440px
 
 A line drawn across one cell type of Suo, with Cut.
 ```
@@ -101,9 +101,9 @@ cell of the type with no edge to another of its cells keeps the type's own
 name. In **Computed**, the Leiden result says
 how many clusters it made and how many cells kept their category.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-suo-leiden-r.svg
-:alt: Placeholder for a screenshot of Suo's 2D UMAP colored by leiden_R after the cut, the cut cell type's clusters in new colors, and the line Split at resolution followed by the resolution found.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-suo-leiden-r.png
+:alt: Suo's 2D UMAP colored by leiden_R after the cut: the clusters of Primitive erythrocyte, at the top, in colors of their own, and every other cell type as it was.
+:width: 1440px
 
 The cut cell type, now clusters of `leiden_R`.
 ```
@@ -175,9 +175,9 @@ record `uns/leiden_R` and its colors `uns/leiden_R_colors`,
 them, Cellucid's records in `uns['cellucid']`. Press **Save into the folder**. The first time, the
 browser asks whether Cellucid may change files in the folder: allow it.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-suo-save-into-folder.svg
-:alt: Placeholder for a screenshot of the question Save into suo.zarr? with its Adds group open, listing obs/leiden_R, uns/leiden_R, uns/leiden_R_colors, obs/doublet_score, obs/predicted_doublet and uns/scrublet, and the button Save into the folder.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-suo-save-into-folder.png
+:alt: The question Save into suo.zarr? over Suo opened from its folder, its Adds group open, listing what the cut and the doublets wrote, and the button Save into the folder.
+:width: 720px
 
 What the save adds to the folder, asked before anything is written.
 ```
@@ -219,10 +219,10 @@ In R, `cellucid_view("suo.zarr")` shows the folder in the viewer, as it is
 now. To work on the result in Seurat there are two ways, by what you have:
 
 **You have a Seurat object of these cells.** Write the results onto it with
-the session shared before the save. cellucid-r reads the session, not the
+the session shared before the save. The R package reads the session, not the
 folder, writes the same columns and computes nothing. The object (or a
 SingleCellExperiment) holds Suo's cells in their source order, each of the
-file's embeddings a reduction named as cellucid-r writes its key (`X_umap_2d`
+file's embeddings a reduction named as `cellucid-r` writes its key (`X_umap_2d`
 as `umap_2d`, the latent `scanvi` as `scanvi`):
 
 ```r
@@ -231,7 +231,7 @@ seurat <- cellucid_apply_session(seurat, "suo-refine.cellucid-session", dry_run 
 head(seurat[[c("leiden_R", "doublet_score", "predicted_doublet")]])
 ```
 
-**You have only the saved atlas.** Neither Seurat nor cellucid-r turns an
+**You have only the saved atlas.** Neither Seurat nor `cellucid-r` turns an
 AnnData into a Seurat object; Bioconductor's
 [anndataR](https://bioconductor.org/packages/anndataR) does. Give it an
 `.h5ad`, written from the `adata` read above: of a Zarr format 2 folder

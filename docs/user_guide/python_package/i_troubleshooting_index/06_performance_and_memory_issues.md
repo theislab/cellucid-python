@@ -65,7 +65,7 @@ A server serves a file in priority order (one `prepare()` wrote) as its bytes
 from disk, and anything else as a store in priority order whose chunks it
 makes when they are asked for, from the object or from the file's own arrays
 (and a bounded cache of renumbered genes and chunk entries: a 64th of the
-memory this process may use, 256 MiB on a 16 GB machine, as cellucid-r's served stores
+memory this process may use, 256 MiB on a 16 GB machine, as `cellucid-r`'s served stores
 keep; `cache_bytes=` of {func}`~cellucid.serve_anndata`,
 {func}`~cellucid.show_anndata` and {class}`~cellucid.AnnDataServer` sets it,
 `0` keeping nothing). A file's

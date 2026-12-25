@@ -13,7 +13,7 @@ npm package is released under it too.
 
 Each workflow runs on `release: published` and on nothing else. Pushing a tag
 publishes nothing, none of them has a manual trigger, and none reads a stored
-token. The web app itself is not published by a release: `www.cellucid.com`
+token. The web app itself is not published by a release: `app.cellucid.com`
 takes a commit of `main` of `theislab/cellucid` once its tests have passed
 ({ref}`web-app-goes-live`).
 
@@ -23,11 +23,19 @@ takes a commit of `main` of `theislab/cellucid` once its tests have passed
 |---|---|
 | `cellucid-library`, `cellucid-datasets` | The reference data and the sample datasets, within a minute |
 | `cellucid-python` | This documentation |
+| `cellucid-website` | The front page, `www.cellucid.com`, once its test has passed |
 | `cellucid-r` | The R help site, and what `install_github("theislab/cellucid-r")` installs |
 | `cellucid` | **Nothing.** The web app goes live once the tests of the commit have passed and, when the number of the viewer protocol moved, once PyPI has the package that speaks it ({ref}`web-app-goes-live`) |
 
 So the web app's `main` can be pushed long before the release, and it has to
-be: the Python release runs its whole test suite against it.
+be: the tests of the Python package read it.
+
+Between two releases every such commit meets the package people have. An action
+that goes, or takes less than it did, therefore needs a raised number
+(`VIEWER_PROTOCOL_SCHEMA`), and so do changed frames: the page then waits for
+the release that knows it. The web app's tests run the newest package on PyPI
+beside the page and fail where the number was forgotten
+({ref}`released-package-beside-page`).
 
 ## Before the push
 
@@ -69,10 +77,16 @@ From a workspace that holds the repositories side by side:
 2. **Wait until the tests on every `main` are green.** A run that started before
    a repository it reads was pushed compared with the old one: **Re-run failed
    jobs** makes it again (`cellucid-datasets` reads `cellucid`, which is pushed
-   after it).
+   after it). A push of `cellucid-python` or `cellucid-r` runs on one Mac, so
+   each also needs a whole run of the commit to be released: the night's, or
+   **Actions** → **Python package** (in `cellucid-r`, **R-CMD-check**) →
+   **Run workflow**. The Python release relies on that run: with a green, whole one of
+   exactly its commit, and a green **Docs Check**, it tests nothing again, and builds,
+   installs both files on three systems and publishes. Where there is none it
+   runs all its tests itself, beside the `main` the others have at that moment.
 3. **Publish the Python release** in `theislab/cellucid-python`, and see the
    version on PyPI.
-4. **Put the web app live**, at once: **Actions** → **Deploy www.cellucid.com**
+4. **Put the web app live**, at once: **Actions** → **Deploy app.cellucid.com**
    → **Run workflow** in `theislab/cellucid`, both fields empty. It does so by
    itself within about an hour of the Python release. When the viewer protocol
    did not move it has been live since step 2.
@@ -158,6 +172,10 @@ the corrected source under the next version.
   release was published:
   `gh release view vX.Y.Z --repo theislab/cellucid-python --json publishedAt`
   (UTC).
+- What changes once a version is final and before the next one is opened is
+  written in `cellucid-python/CHANGELOG.md` under `## After X.Y.Z`, above that
+  version's section, which is not changed any more. The version bump turns this
+  heading into the new version's.
 - `cellucid-r/NEWS.md`: headings carry no date; CRAN records the
   publication day.
 - `CITATION.cff` files carry no `date-released:`.
@@ -167,10 +185,12 @@ the corrected source under the next version.
 Done once, by an owner, outside the repositories:
 
 - **The web app**: in `theislab/cellucid`, **Settings** → **Pages** →
-  **Source**: **GitHub Actions**, with the custom domain `www.cellucid.com`,
+  **Source**: **GitHub Actions**, with the custom domain `app.cellucid.com`,
   and an environment `github-pages` that only `main` may deploy to. While the
   source is a branch, a push to it is live within a minute and no test is
   waited for.
+- **The front page**: in `theislab/cellucid-website`, the same source, with the
+  custom domain `www.cellucid.com`.
 - **PyPI**: the trusted publisher of the `cellucid` project names owner
   `theislab`, repository `cellucid-python`, workflow `pypi-publish.yml` and
   environment `pypi`, and the repository has a protected `pypi` environment

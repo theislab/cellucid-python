@@ -57,7 +57,7 @@ symbols, `rownames(sce) <- rowData(sce)$Symbol`): `cellucid_prepare()`,
 object keeps its own row names. A Marker genes result of both genes is not
 written into it: its `pts` is a data frame, which every reader takes as
 scanpy's frame (zellkonverter, the web app), and whose row names name each
-gene once. cellucid-python and the web app's Save AnnData write such a
+gene once. The Python package and the web app's Save AnnData write such a
 result as scanpy does, the name each time.
 
 Without `var`, the store holds a `var` data frame with the gene names and no

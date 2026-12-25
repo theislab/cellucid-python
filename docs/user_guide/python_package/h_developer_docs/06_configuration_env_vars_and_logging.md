@@ -123,7 +123,7 @@ logging.basicConfig(level=logging.DEBUG)
 
 Servers add CORS headers that allow:
 - `localhost` / `127.0.0.1`
-- `https://www.cellucid.com` and `https://cellucid.com` (the hosted app's origins, exactly)
+- `https://app.cellucid.com` (the hosted app's origin, exactly)
 
 This is implemented in:
 - `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin._get_allowed_origin`)

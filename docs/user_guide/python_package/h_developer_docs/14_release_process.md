@@ -8,10 +8,10 @@ checks it and publishes it to PyPI. Pushing a tag alone publishes nothing.
 
 ## Versioning policy
 
-`cellucid` is currently in beta (`0.9.9`). <!-- CELLUCID_VERSION -->
+The package `cellucid` is currently in beta (`0.9.10`). <!-- CELLUCID_VERSION -->
 
 - Package versions use three numeric components.
-- Git tags use the exact package version with a `v` prefix, such as `v0.9.9`. <!-- CELLUCID_VERSION -->
+- Git tags use the exact package version with a `v` prefix, such as `v0.9.10`. <!-- CELLUCID_VERSION -->
 - PyPI distributions, citation metadata, documentation, and the downstream
   recipe declare the same version.
 - The normalized source distribution has one reproducible byte stream. The
@@ -91,13 +91,13 @@ Run the repository validator after all release metadata except the source
 digest is aligned:
 
 ```bash
-python scripts/validate_release.py --tag v0.9.9  # CELLUCID_VERSION
+python scripts/validate_release.py --tag v0.9.10  # CELLUCID_VERSION
 ```
 
 The command must finish with:
 
 ```text
-Cellucid Python release contract is valid for v0.9.9.
+Cellucid Python release contract is valid for v0.9.10.
 ```
 
 ### 2. Run source and documentation gates
@@ -106,7 +106,7 @@ From the repository root, in an environment with `.[dev,docs]` installed (the
 `dev` extra brings `mudata`, which the MuData tests need):
 
 ```bash
-python -m ruff check src tests scripts/validate_release.py scripts/normalize_sdist.py
+python -m ruff check src tests scripts/validate_release.py scripts/normalize_sdist.py scripts/whole_run.py
 python -m mypy src/cellucid
 python -m pytest
 python -m sphinx -W --keep-going -b html docs docs/_build/html
@@ -121,7 +121,7 @@ python -m pip install --upgrade pip
 python -m pip install "build==1.5.0" "twine==6.2.0"
 SOURCE_DATE_EPOCH=315532800 python -m build
 python scripts/normalize_sdist.py dist
-python scripts/validate_release.py --tag v0.9.9 --sdist dist  # CELLUCID_VERSION
+python scripts/validate_release.py --tag v0.9.10 --sdist dist  # CELLUCID_VERSION
 python -m twine check --strict dist/*
 ```
 
@@ -144,7 +144,7 @@ For each artifact, verify:
 
 ```bash
 python -m pip check
-python -c "import cellucid; assert cellucid.__version__ == '0.9.9'"  # CELLUCID_VERSION
+python -c "import cellucid; assert cellucid.__version__ == '0.9.10'"  # CELLUCID_VERSION
 cellucid --version
 cellucid --help
 cellucid serve --help
@@ -156,7 +156,10 @@ Before publication authorization:
 
 - inspect the complete diff;
 - confirm the working tree contains no generated build output;
-- confirm CI is green on the release commit;
+- confirm CI is green on the release commit, with a whole run of **Python package**
+  among its runs: a push leaves two of the three Pythons on macOS to the night, so
+  start one by hand (**Actions** → **Python package** → **Run workflow**) or wait
+  for the night's;
 - confirm wheel and source-distribution metadata declare the same dependencies;
 - confirm `validate_release.py --sdist` passes: one normalized source
   distribution named for the version, shipping none of the excluded
@@ -167,24 +170,29 @@ Before publication authorization:
 Commit and push the reviewed source first, and the web app's and the R
 package's `main` with it: the tests here and in the release's workflow read
 both ({doc}`/contributing/releasing`, "Order"). Wait for branch CI and docs
-checks to finish successfully on `main`. Then publish a GitHub Release named `v0.9.9` <!-- CELLUCID_VERSION -->
+checks to finish successfully on `main`. Then publish a GitHub Release named `v0.9.10` <!-- CELLUCID_VERSION -->
 in `theislab/cellucid-python`:
 
 1. **Releases** → **Draft a new release**.
 2. **Choose a tag** → type the tag, `vX.Y.Z` (the version above) → **Create new
    tag** on publish, target `main`.
-3. Title `cellucid X.Y.Z`; paste the version's `CHANGELOG.md` section as the
+3. Title `Cellucid X.Y.Z`; paste the version's `CHANGELOG.md` section as the
    notes.
 4. Leave **Set as a pre-release** unticked (the package declares `X.Y.Z`
    versions only, so a pre-release is refused) and press **Publish release**.
 
 The `Publish to PyPI` workflow then:
 
-1. checks out complete Git history, validates `v0.9.9` against the published <!-- CELLUCID_VERSION -->
+1. checks out complete Git history, validates `v0.9.10` against the published <!-- CELLUCID_VERSION -->
    release (`validate_release.py --release-event`: the release is not a draft,
    is not marked pre-release, and names this tag), and requires the tagged
    `GITHUB_SHA` to be an ancestor of the fetched `origin/main`;
-2. runs Ruff, mypy, the complete pytest suite, and a strict documentation build;
+2. asks GitHub whether exactly this commit has been tested whole
+   (`scripts/whole_run.py`): a green run of **Python package**, of a night or started
+   by hand, in which no test failed first and passed alone
+   ({ref}`why one can <python-second-tries>`), and a green **Docs Check**. With both, nothing is tested again. Without,
+   it runs Ruff, mypy, the complete pytest suite, and a strict documentation build
+   itself;
 3. builds one wheel and one source distribution;
 4. normalizes the source distribution and checks it (`validate_release.py
    --sdist`: one archive named for the version, none of the excluded
@@ -204,9 +212,9 @@ After the workflow succeeds, create a clean environment and install from PyPI:
 python -m venv cellucid-release-check
 source cellucid-release-check/bin/activate
 python -m pip install --upgrade pip
-python -m pip install "cellucid==0.9.9"  # CELLUCID_VERSION
+python -m pip install "cellucid==0.9.10"  # CELLUCID_VERSION
 python -m pip check
-python -c "import cellucid; assert cellucid.__version__ == '0.9.9'"  # CELLUCID_VERSION
+python -c "import cellucid; assert cellucid.__version__ == '0.9.10'"  # CELLUCID_VERSION
 cellucid --version
 ```
 
@@ -235,6 +243,11 @@ version is not published yet and to try again in a few minutes.
 - A gate that failed for a passing reason (a runner or network failure) is
   retried with **Re-run jobs** (or **Re-run failed jobs**) on that run in the
   Actions tab; it runs the same release again.
+- A release that tests the commit itself compares the shared files with `cellucid`'s
+  and cellucid-r's `main` as it is at that moment, and fails where one of them has
+  moved on. Start a whole run of the commit only where they have not. Where they
+  have, bring the copies up to date (`node scripts/sync-shared-files.mjs` in
+  `cellucid`) and go on as below.
 - If publication has not started and the source must change, delete the GitHub
   Release and its tag, correct the release commit on `main`, and publish the
   release again once every gate is green.
@@ -246,4 +259,5 @@ version is not published yet and to try again in a few minutes.
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
 | 2026-07-26 | Publication waits for an explicitly created and protected `pypi` environment, though the workflow would run without one | A release preflight through the read-only GitHub API found zero configured GitHub environments; GitHub creates a referenced environment on its own, without the reviewed protections | Publishing into an implicitly created environment |
+| 2026-12-24 | A release relies on a green, whole run of exactly its commit, and tests by itself only where there is none; the built wheel and source distribution are always installed and tried on three systems | It ran the whole suite again on one Python beside the siblings' `main` of that minute: twelve of its thirteen minutes, and red for a push to a sibling, a network or a new version of a dependency, though the commit was tested | A push's green run as enough: it leaves two Pythons on macOS out. A pull request's: it tests the commit merged with `main` |
 | 2026-11-07 | The conda recipe's `source.sha256` is not compared with the candidate archive at release; only its form is checked (`scripts/validate_release.py`, `validate_recipe`). It is recorded from the file PyPI holds when the recipe goes to conda-forge | Every source edit changes the archive, so a digest written before the release was stale by then, and nothing before the release noticed: the first publish of 0.9.6 failed on it, and the candidate of 0.9.7 was stale again | A digest of the source archive kept by hand in the repository |

@@ -58,7 +58,7 @@ Config:
 
 At every start, before it binds, the server asks the web source for the list
 of the app's files and fetches those it does not have:
-- `https://www.cellucid.com` (default; `--web-source-url` / `web_source_url=`)
+- `https://app.cellucid.com` (default; `--web-source-url` / `web_source_url=`)
 
 A file is kept and served only when its SHA-256 is the one the list declares
 ({ref}`server-web-app`). `--no-web-ui` / `serve_web_ui=False` skips this and
@@ -133,7 +133,7 @@ Still:
 
 The server sends CORS headers that allow:
 - `localhost` / `127.0.0.1`
-- `https://www.cellucid.com` and `https://cellucid.com` (the hosted app's origins, exactly)
+- `https://app.cellucid.com` (the hosted app's origin, exactly)
 
 This helps the browser decide whether JS from one origin can read responses from another.
 

@@ -105,8 +105,8 @@ beside its card, folded into a line where the room is too small
 (`components/beside-dialog.js`); one that shows or changes the dataset it was
 opened on says so (`ofDataset`) and closes when another is shown; and
 `components/confirm-dialog.js` is the one confirmation built on it), `ui/category-builder/`,
-`ui/onboarding/` (the start window, its ways to open data and its quotations,
-and the global keyboard shortcuts), and
+`ui/onboarding/` (the empty viewer's ways to open data, **Start over**, and
+the global keyboard shortcuts), and
 `ui/keyboard-move.js`.
 :::
 

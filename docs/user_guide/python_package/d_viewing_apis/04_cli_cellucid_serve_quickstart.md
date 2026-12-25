@@ -64,7 +64,7 @@ cellucid serve outs/ --dataset-name "PBMC 1k" --dataset-id pbmc-1k            # 
 You should see a banner like:
 
 ```text
-CELLUCID SERVER RUNNING
+Cellucid server running
 Local URL:  http://127.0.0.1:8765
 Viewer URL: http://127.0.0.1:8765/?viewer=true&viewerId=…&viewerToken=…&anndata=true
 ```
@@ -117,7 +117,7 @@ Startup runs **four numbered steps**.
       ✓ Launch choices checked
 
 [4/4] Starting server...
-      Web app: checking the copy of https://www.cellucid.com
+      Web app: checking the copy of https://app.cellucid.com
       ✓ Web app ready
       ✓ Server ready
 ```
@@ -314,7 +314,7 @@ If something looks wrong, open these in a browser (replace `<port>`):
   naming `obsp['connectivities']` instead of serving a dataset with no edges.
 - **No `uns['cellucid']` identity and no `--dataset-name`/`--dataset-id`**:
   startup fails asking for both.
-- **www.cellucid.com blocked**: a start serves the web app kept on this
+- **app.cellucid.com blocked**: a start serves the web app kept on this
   computer and says so; with none it stops and says how to get it; see
   {doc}`15_troubleshooting_viewing`.
 

@@ -127,7 +127,7 @@ resize cursor over a continuous one, a not-allowed cursor over a panel with no
 field.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/select-category-by-click.png
-:alt: Annotation selection after Alt+click on a cell of the green Beta arm: all 591 Beta cells are drawn in the highlight color, a tooltip by the pointer names Beta, 591 cells and cell_type, and the panel reads Step 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above the Confirm, undo, redo and Cancel controls.
+:alt: The Same category tool after Alt+click on a cell of the green Beta arm: all 591 Beta cells are drawn in the highlight color, a tooltip by the pointer names Beta, 591 cells and cell_type, and the panel reads Step 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above the Confirm, undo, redo and Cancel controls.
 :width: 1440px
 
 One `Alt+click` on one cell, and every visible cell sharing its `cell_type`
@@ -154,7 +154,7 @@ the circle names the step (`3°`), and so does the line under the buttons
 (`Step 1: 90 cells (2° neighbors)`). A selection can grow very quickly.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/drag-knn-degree.png
-:alt: KNN drag mid-gesture from the same seed cell, dragged upward by the same distance: a small dashed circle labeled 3° around the seed, and the highlighted cells spreading through the left lobe along the neighbor graph rather than filling a disc, with the pointer pressed above the seed.
+:alt: The Neighbors tool mid-drag from the same seed cell, dragged upward by the same distance: a small dashed circle labeled 3° around the seed, and the highlighted cells spreading through the left lobe along the neighbor graph rather than filling a disc, with the pointer pressed above the seed.
 :width: 1440px
 
 The same first cell and the same drag distance as the **Within radius** picture below,
@@ -189,7 +189,7 @@ embedding's own coordinates, so in 3D the selection is a sphere, and zooming
 changes how far you drag for the same radius.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/drag-proximity-radius.png
-:alt: Proximity drag mid-gesture on the 2D embedding: a dashed circle centered on a dot at the seed cell in the left lobe, the cells inside it drawn in the highlight color, and the pointer pressed inside the circle, below and to the right of the seed.
+:alt: The Within radius tool mid-drag on the 2D embedding: a dashed circle centered on a dot at the seed cell in the left lobe, the cells inside it drawn in the highlight color, and the pointer pressed inside the circle, below and to the right of the seed.
 :width: 1440px
 
 Mid-drag. The dashed circle is the current radius and the dot at its center is
@@ -215,7 +215,7 @@ mouse does. While you draw, the cells shown as selected are exactly what a
 release would give with the keys you hold.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/01-draw-lasso.png
-:alt: The 2D planar Pancreas embedding mid-lasso: Alt is held, the pointer is pressed at the end of a dotted path drawn most of the way round the upper part of the left lobe, and the cells the path already encloses are drawn in the highlight color while the panel shows no step yet.
+:alt: The 2D planar Pancreas embedding mid-lasso: Alt is held, the pointer is pressed at the end of a dotted path drawn most of the way round the upper part of the left lobe, and the cells the path already encloses are drawn in the highlight color and the others pale, while the panel shows no step yet.
 :width: 1440px
 
 Mid-draw. The path does not have to be closed by hand — releasing closes it. The

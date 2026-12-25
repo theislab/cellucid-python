@@ -24,7 +24,7 @@ Cellucid is a **web app** (the viewer UI). `cellucid-python` is a helper toolkit
 In notebooks, a “viewer object” is just a **Python handle** for a running viewer instance.
 
 ```text
-Notebook:     Python kernel ◀── the notebook's connection ──▶ widget output (app from www.cellucid.com)
+Notebook:     Python kernel ◀── the notebook's connection ──▶ widget output (app from app.cellucid.com)
                  reads answered · commands ⇄ events on one viewer channel
 
 Browser tab:  Python ──starts──▶ local HTTP server ◀── fetch() (Range) ── web viewer (browser tab)

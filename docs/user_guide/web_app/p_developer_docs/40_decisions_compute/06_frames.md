@@ -170,7 +170,7 @@ the page its frames:
   step details' warning, star, lock, fork and copy, the status line's stale and
   memory warnings, the branch picker's marks, the notification icons, the replay
   report's outcomes, carets, checks, crosses, the sidebar toggle, undo and redo,
-  the welcome and failure cards' icons, the vote counts) is a shape of one set,
+  the failure cards' icons, the vote counts) is a shape of one set,
   `assets/css/components/_shapes.css`: a 12-unit SVG file of the site
   (`assets/img/shapes/<name>.svg`) used as a CSS mask over a box filled with
   `currentColor`, on `<span class="shape" data-shape="name" aria-hidden="true">`

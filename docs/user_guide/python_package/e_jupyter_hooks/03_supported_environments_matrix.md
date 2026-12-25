@@ -3,7 +3,7 @@
 This page answers: “Will the notebook viewer and its hooks work in *my* environment?”
 
 Short answer: **yes, wherever the notebook shows widgets**, and the browser
-can load the Cellucid app from `https://www.cellucid.com` (or the copy you
+can load the Cellucid app from `https://app.cellucid.com` (or the copy you
 name with `web_source_url=`).
 
 {func}`~cellucid.show_anndata` returns a {class}`~cellucid.jupyter.Widget`, an
@@ -49,7 +49,7 @@ executes a cell, and checks that the viewer renders, that a lasso drawn in it
 reaches the kernel as a selection, and that a command from the kernel reaches
 the viewer — from Python and from R
 (`cellucid/tests/browser/notebook-widget-jupyterlab.spec.mjs`). The app there
-is loaded from another origin than JupyterLab's, as `https://www.cellucid.com`
+is loaded from another origin than JupyterLab's, as `https://app.cellucid.com`
 is in practice. The other front ends render anywidgets with the same widget
 protocol, so the same code runs there, but the project has not run them; if
 one does not work for you, `viewer.debug_connection()` says how far it got.
@@ -62,7 +62,7 @@ one does not work for you, `viewer.debug_connection()` says how far it got.
    environment, which is the same one in most setups). VS Code, Colab, marimo
    and Databricks bring their own widget support.
 2. **The browser can load the app** from `web_source_url`
-   (`https://www.cellucid.com` by default). The browser loads it, not the
+   (`https://app.cellucid.com` by default). The browser loads it, not the
    kernel: a compute node without internet is fine, a laptop without internet
    is not. An institution can host a copy of the app and pass its address as
    `web_source_url=`. Without the app the output says that it cannot load it.
@@ -108,7 +108,7 @@ threads.
 - **Kernel restarts**: the output keeps its last view and says the notebook
   stopped it. Re-run the cell.
 - **Reopening a saved notebook**: the output needs its kernel; re-run the cell.
-- **Corporate networks** that block `https://www.cellucid.com`: the output says
+- **Corporate networks** that block `https://app.cellucid.com`: the output says
   the app did not load; host a copy and pass `web_source_url=`.
 
 ## Troubleshooting

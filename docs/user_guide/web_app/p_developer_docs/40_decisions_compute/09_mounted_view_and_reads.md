@@ -539,7 +539,9 @@ Still refused, with why: a matrix a replaced result corrected (no step hands a
 whole matrix over; `rerun-result-gone`), a graph a replaced result made on other
 cells than its reader's (`rerun-result-other-cells`), an array a notebook pushed
 that is no longer in the dataset (`rerun-push-gone`), and a result whose recipe
-is no longer known (`rerun-input-unknown`).
+is no longer known (`rerun-input-unknown`). While the browser's storage gives no
+answer, whether a replaced result is still kept is not known: that is said, and
+that it can be tried again (`rerun-result-unread`).
 
 #### A stored set that cannot be read says why
 

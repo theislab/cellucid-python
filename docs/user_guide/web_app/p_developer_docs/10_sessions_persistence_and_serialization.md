@@ -660,7 +660,9 @@ travels as its recipe, with the cells of the scope it ran on, which the saved
 state holds (`autosave.js`, the entry's `scopes`). The export takes, by
 default, every dataset and its saved states this version opens. A saved
 state's paused draft cannot be in a session file: the export leaves it out,
-keeps the history paused, and says so.
+keeps the history paused, and says so. The dialog ends the export when its
+choice of datasets goes (`signal`, asked between its reads and once more as the
+file is handed over), so an export left gives no file.
 
 A library file is untrusted input. The import checks all of it first (the
 manifest, every record by `readRecord`, every history by `readHistoryFile`),

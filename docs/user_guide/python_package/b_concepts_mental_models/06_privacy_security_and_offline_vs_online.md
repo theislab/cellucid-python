@@ -5,7 +5,7 @@
 **What you’ll learn:**
 - When your data stays local vs when it can be exposed
 - What a non-loopback bind publishes on a shared machine, and how to bound it
-- Where the viewer UI comes from (`www.cellucid.com`) in a notebook and in a browser tab
+- Where the viewer UI comes from (`app.cellucid.com`) in a notebook and in a browser tab
 - What source access the viewer requires in firewalled environments
 
 ---
@@ -23,12 +23,12 @@ viewer source.
 
 ### Notebook mode (`show_anndata`)
 
-- the browser loads the app's code from `https://www.cellucid.com` (or the
+- the browser loads the app's code from `https://app.cellucid.com` (or the
   copy you name with `web_source_url=`) into the widget's output,
 - the app reads your dataset from the kernel through the notebook's own
   connection; no port is opened and no server is started,
 - the widget's page is a viewer page (`?viewer=embedded`): it sends **no usage
-  analytics**, although its code comes from www.cellucid.com (the hosted app
+  analytics**, although its code comes from app.cellucid.com (the hosted app
   reports usage only on its own pages).
 
 ### Server modes (`cellucid serve`, `serve_anndata`, `AnnDataViewer`)
@@ -237,7 +237,7 @@ exactly as described above.
 The Python server sets CORS headers so the viewer can load data in different deployment modes.
 
 Two common scenarios:
-- Viewer UI served from `https://www.cellucid.com` but data served from your server (cross-origin).
+- Viewer UI served from `https://app.cellucid.com` but data served from your server (cross-origin).
 - Viewer UI served from your local server (same-origin; still safe to keep consistent headers).
 
 With the app's own files the server also sends the three cross-origin
@@ -261,7 +261,7 @@ widget keeps no copy: the browser loads the app from `web_source_url`, and
 the kernel needs no access to it.
 
 - The first start on a computer downloads the app from
-  `https://www.cellucid.com` (about 7 MB) and keeps it.
+  `https://app.cellucid.com` (about 7 MB) and keeps it.
 - Later starts ask whether it is still the newest and fetch only what changed.
 - What the app can do without (its source maps, a sign-in window) is fetched
   when the page asks for it, and kept then.
@@ -277,7 +277,7 @@ the kernel needs no access to it.
   download that a bad line cut short is kept as far as it came, and the next
   start goes on from there.
   The R package keeps the same folder and says the same words.
-- `show_anndata(...)` needs the *browser* to reach `https://www.cellucid.com`
+- `show_anndata(...)` needs the *browser* to reach `https://app.cellucid.com`
   (or `web_source_url`), not the kernel.
 - `cellucid serve ... --no-web-ui` is the explicit data-endpoint-only mode and
   needs no web app.
@@ -329,7 +329,7 @@ Treat session files as data artifacts:
 ### Symptom: a start says that the web app could not be downloaded
 
 Likely causes:
-- `https://www.cellucid.com` (or the configured `web_source_url`) is unreachable
+- `https://app.cellucid.com` (or the configured `web_source_url`) is unreachable
   or blocked, or a proxy answers in its place, and
 - no whole copy is kept yet.
 

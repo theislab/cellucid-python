@@ -41,7 +41,7 @@ NO_FILES = {
     "history.branch.lock": "an action's name",
     "cellucid/assets/js/app/ui/modules/my-feature-controls.js": "the module the guide has its reader write",
     "build.json": "the record of the web app a package keeps, in a person's cache folder",
-    "deployed.json": "the file each deployment adds to www.cellucid.com, saying which commit it serves",
+    "deployed.json": "the file each deployment adds to app.cellucid.com, saying which commit it serves",
     "filelist.txt": "a file of NCBI GEO's server",
     "geo/README.txt": "a file of NCBI GEO's server",
     "NetworkObserver.js": "a file of Chromium's developer tools",

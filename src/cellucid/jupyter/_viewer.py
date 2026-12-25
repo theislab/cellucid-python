@@ -721,7 +721,7 @@ class AnnDataViewer(ViewerActions):
             port: Port for the data server. None takes 8765 -- the one local
                 port Cellucid registers with Google, so Google Drive files
                 open (community annotation's GitHub sign-in works only on
-                www.cellucid.com) -- or, when another
+                app.cellucid.com) -- or, when another
                 viewer holds it, the next free port, said in a printed note
                 (cellucid-r's ``cellucid_view()`` does the same). A port given
                 is used or refused.
@@ -1556,8 +1556,8 @@ class AnnDataViewer(ViewerActions):
             else ("did not take effect in the viewer", "The viewer is unchanged. ")
         )
         text = (
-            f"[cellucid] {caller} {said}: {data['reason']}\n"
-            f"[cellucid] {state}Handle this in code with @viewer.on_command_error."
+            f"[Cellucid] {caller} {said}: {data['reason']}\n"
+            f"[Cellucid] {state}Handle this in code with @viewer.on_command_error."
         )
         say(Notice(text, taken=lambda: any(waiter.collected for waiter in answered)))
 
@@ -2857,7 +2857,7 @@ def show_anndata(
         modality: The modality a multimodal dataset (a MuData) opens on; None
             opens the default one. Set only for multimodal data.
         web_source_url: Where the browser loads the Cellucid app the widget shows:
-            ``https://www.cellucid.com`` (the default), or the address of a
+            ``https://app.cellucid.com`` (the default), or the address of a
             copy you host. The browser, not the kernel, loads it.
         cache_bytes: What the kernel keeps of what it makes for a store
             served in priority order, in bytes (least recently used first

@@ -1079,7 +1079,7 @@ def _version_tuple(text: str) -> tuple[int, int, int] | None:
 
 
 def package_version() -> str:
-    """This cellucid package's version."""
+    """This package's version."""
     from . import __version__
 
     return __version__
@@ -1094,7 +1094,7 @@ def newer_session_message(version: str, package: str) -> str:
     """
     return (
         f"This session was written by a newer Cellucid ({version}) than this package reads ({package}); "
-        "update the cellucid package to read it."
+        "update the Cellucid package to read it."
     )
 
 

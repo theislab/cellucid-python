@@ -600,7 +600,7 @@ under **Details**, or behind the **(i)** of a job's card.
 | `<host>` refused … (HTTP 401 or 403): it is private or deleted, or the link has expired | The link's permissions, not a fault | Ask its owner for a public link (or sign in, for Google Drive and OneDrive) |
 | … was not found at `<host>` (HTTP 404 or 410) | The link or record does not exist, or it moved | Check the link, or ask its owner |
 | This computer is offline … the connection on this side | Your connection | Connect, then **Try again** |
-| This browser holds only part of …, and this computer is offline (or its host does not answer) | The dataset is open from this browser's copy, which does not hold what you asked for ({ref}`open-link-with-no-network`) | Connect, then choose it again |
+| This browser holds only part of … (or no copy of …), and this computer is offline (or its host does not answer) | The dataset is read from this browser's copy, which does not hold what you asked for ({ref}`open-link-with-no-network`) | Connect, then choose it again |
 | `<host>` gave no answer …, and neither did the other hosts asked in the last minute: most likely this computer's connection | Hosts of unrelated sites that answered before all went silent at once, and none answered since | Check the connection (or the network in between: a VPN, a proxy), then **Try again** |
 | `<provider>` (`<host>`) is not answering this site: no answer arrived | No answer a web page may read: the host's outage, a block of your network, or your connection | **Try again** later, or from another network |
 
@@ -660,35 +660,35 @@ The sign-in step sits under the **Link or server** bar and in a notification
   inside another page (a notebook, a viewer pane) that blocks pop-ups or
   keeps the windows it opens to itself, as a cross-origin isolated page
   does. Allow pop-ups, or open Cellucid in its own tab, such as
-  www.cellucid.com.
+  app.cellucid.com.
 - **The sign-in window says "This window cannot reach the Cellucid page that
   opened it."** The page that opened it was closed or reloaded, or is
   embedded in a page that keeps its windows from it. Close the window and
   open the file in Cellucid in its own tab.
-- **"Google Drive works on a local cellucid serve only on its default port,
+- **"Google Drive works on a local Cellucid server only on its default port,
   8765."** Google answers only the addresses Cellucid registered, port
   included, for public and private files. Start `cellucid serve` without
-  `--port`, or open the file on www.cellucid.com.
+  `--port`, or open the file on app.cellucid.com.
 - **"Google Drive works in a notebook viewer only on port 8765."** A
   browser-tab viewer from Python (`AnnDataViewer`) serves on 8765 unless
   another server holds it, and then on the next free port (it prints a note). Stop the server holding 8765 (an earlier
   viewer: `viewer.stop()`; `cellucid serve`) and show the data again, or open
-  the file on www.cellucid.com.
-- **"Google Drive works on www.cellucid.com, not on …"** The page is on
+  the file on app.cellucid.com.
+- **"Google Drive works on app.cellucid.com, not on …"** The page is on
   another computer's address or another site. Open the file on
-  www.cellucid.com.
+  app.cellucid.com.
 - **"Microsoft sign-in needs https:// or this computer's own address."** The
   page is plain `http://` on another computer's address, which Microsoft and
-  the browser refuse for a sign-in. Open www.cellucid.com.
+  the browser refuse for a sign-in. Open app.cellucid.com.
 - **"Microsoft sign-in cannot reach Cellucid inside another site's page."**
   The browser keeps a page embedded in another site (a notebook at
   `localhost` showing a viewer at `127.0.0.1`) apart from Microsoft's sign-in
-  window. Open Cellucid in its own tab, such as www.cellucid.com.
+  window. Open Cellucid in its own tab, such as app.cellucid.com.
 - **"Google Drive is not configured on this site yet"** or **"Signing in to
   Google / Microsoft is not configured on this site yet."** The site you use
   has no Google or Microsoft registration: a copy of the app hosted elsewhere
   never has one ({doc}`16_private_drive_onedrive`). Open the link on
-  www.cellucid.com, or download the file and open it with **Open…**.
+  app.cellucid.com, or download the file and open it with **Open…**.
 - **"Your organization (…) lets only an administrator approve Cellucid"**
   (Microsoft said "Need admin approval", `AADSTS90094`, `AADSTS90095`,
   `AADSTS65001`). Your work or school account's organization approves apps
@@ -708,7 +708,7 @@ The sign-in step sits under the **Link or server** bar and in a notification
 - **"Microsoft does not accept this site's sign-in (AADSTS…)"** or **"Google
   does not accept this site's sign-in (…)"**. The site's registration does not
   match the page (a redirect address, the client): open Cellucid at
-  www.cellucid.com.
+  app.cellucid.com.
 - **"Your Google Workspace administrator does not allow Cellucid for this
   account"**, or Google's window said **"Access blocked"**. Your organization
   restricts third-party apps. Click **Use another account** (a personal Google

@@ -12,22 +12,15 @@ from __future__ import annotations
 
 import queue
 import re
-import socket
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
-from _repository_source import CHILD_PROCESS_FENCE, repository_source_environment
+from _mcp_client import PATIENCE
+from _repository_source import repository_source_environment
 
 _TOKEN = re.compile(r"viewerToken=[^&\s]+")
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 def _tiny_h5ad(path: Path) -> Path:
@@ -53,7 +46,7 @@ def test_cellucid_serve_says_its_viewer_url_into_a_pipe_while_it_runs(tmp_path: 
         "--no-browser",
         "--no-web-ui",
         "--port",
-        str(_free_port()),
+        "0",
     ]
     # Standard output is a pipe, as in `cellucid serve … > serve.out`.
     server = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -69,14 +62,7 @@ def test_cellucid_serve_says_its_viewer_url_into_a_pipe_while_it_runs(tmp_path: 
     said: list[str] = []
     viewer_url = False
     try:
-        deadline = time.monotonic() + CHILD_PROCESS_FENCE
-        while not viewer_url and time.monotonic() < deadline:
-            try:
-                line = lines.get(timeout=1)
-            except queue.Empty:
-                continue
-            if line is None:
-                break
+        while not viewer_url and (line := lines.get(timeout=PATIENCE)) is not None:
             said.append(_TOKEN.sub("viewerToken=…", line.rstrip()))
             viewer_url = line.strip().startswith("Viewer URL:")
         # Read while the server still runs: nothing it said waited for it to stop.

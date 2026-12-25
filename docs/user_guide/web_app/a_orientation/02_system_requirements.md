@@ -82,7 +82,7 @@ JavaScript memory and the GPU — not CPU speed:
   memory: about 104 million cells on a 16 GB machine), and its caches use
   what those cells leave of that half.
 - **Several tabs and notebook widgets share the device.** Cellucid pages of
-  one site (two tabs of www.cellucid.com, or the widgets of one notebook)
+  one site (two tabs of app.cellucid.com, or the widgets of one notebook)
   divide the memory the app may use: each takes what the others do not hold,
   and at least an equal share. A tab and a notebook widget, or two different
   sites, cannot see each other: each counts as alone. A tab you are not
@@ -150,7 +150,7 @@ that device.
 
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/web_app/phone-sidebar-open.png
-:alt: Cellucid on a phone-sized touch screen with the Pancreas sample open: the sidebar fills the screen, with its close button (✕) in a strip at the top right above the Session section.
+:alt: Cellucid on a phone-sized touch screen with the Pancreas sample open: the sidebar fills the screen, with its close button (✕) in a strip at the top right above the logo.
 :width: 780px
 
 On a phone the sidebar is the whole screen; **✕** at the top right closes it.

@@ -26,7 +26,7 @@ Because the app is shipped as **native ES modules** (no bundler required), the s
 There are two distinct local workflows:
 
 1) **Local web app**: you run the frontend from this workspace (`cellucid/`), and you load demo or local files.
-2) **Local data server**: you run `cellucid-python` to serve a dataset, and the frontend connects to it (either from your local web app or from `https://www.cellucid.com`).
+2) **Local data server**: you run `cellucid-python` to serve a dataset, and the frontend connects to it (either from your local web app or from `https://app.cellucid.com`).
 
 They are often used together, but debugging is faster when you can clearly say which one you’re using.
 
@@ -137,7 +137,7 @@ This is best for:
 - reproducible debugging (server logs + client logs)
 
 :::{note}
-If you are using the hosted app (`https://www.cellucid.com`) and a local server, you are doing an **https → http** connection.
+If you are using the hosted app (`https://app.cellucid.com`) and a local server, you are doing an **https → http** connection.
 Most modern browsers allow `https://…` pages to talk to `http://localhost` / `http://127.0.0.1`, but if your environment blocks it, run the web app locally (`npm run serve`, `http://localhost:4173`) and connect to the server from there.
 :::
 

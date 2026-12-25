@@ -140,7 +140,7 @@ alone: a share of the cells reads a share of its categories (1% of a
 (dataset-catalog-contract)=
 ## A dataset catalog: `datasets.json`
 
-A dataset catalog is a folder holding `datasets.json` and the files it lists. The **Sample dataset** list reads one (www.cellucid.com reads
+A dataset catalog is a folder holding `datasets.json` and the files it lists. The **Sample dataset** list reads one (app.cellucid.com reads
 `https://theislab.github.io/cellucid-datasets/anndata/`), and so does a link to
 a folder ({doc}`14_open_from_link`).
 

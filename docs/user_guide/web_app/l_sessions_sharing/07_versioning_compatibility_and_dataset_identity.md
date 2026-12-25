@@ -44,7 +44,7 @@ The Python package (`cellucid.read_session()`) and the R package
 the same sentences. A file written by a newer Cellucid than the package, with
 records the package does not know, is refused as newer, never as damaged:
 
-> This session was written by a newer Cellucid (X) than this package reads (Y); update the cellucid package to read it.
+> This session was written by a newer Cellucid (X) than this package reads (Y); update the Cellucid package to read it.
 
 (X the version that wrote it, Y the package's).
 

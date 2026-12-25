@@ -46,7 +46,7 @@ meanwhile go together in the next.
 
 ## Where the app comes from
 
-The browser loads the app from `web_source_url`, `https://www.cellucid.com`
+The browser loads the app from `web_source_url`, `https://app.cellucid.com`
 by default: the build the site publishes, as every visitor gets it. The app
 and the kernel compare the number of their protocol when the viewer opens
 (`_cellucid/protocol`): with the same number, an app newer than the installed

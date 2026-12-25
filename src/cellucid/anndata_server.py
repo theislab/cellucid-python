@@ -107,6 +107,7 @@ from ._server_base import (
     CORSMixin,
     _web_cache_dir,
     bind_host_is_wildcard,
+    browsers_refuse,
     format_http_origin,
     loopback_origin_for_bind,
     machine_origin,
@@ -116,6 +117,7 @@ from ._server_base import (
     print_step,
     print_success,
     public_viewer_url,
+    refused_port_notice,
     require_allowed_hosts,
     require_server_port,
     web_asset_path,
@@ -203,7 +205,7 @@ class _ServedStore:
 
 #: Given in place of data: the server serves the viewer's page with no dataset,
 #: and the page opens what is asked for in it (a sample, a link), as
-#: www.cellucid.com does. For ``cellucid mcp`` (:mod:`cellucid._agent_viewer`);
+#: app.cellucid.com does. For ``cellucid mcp`` (:mod:`cellucid._agent_viewer`);
 #: None is refused as data, since a person passes that by mistake.
 NO_DATASET: Any = object()
 
@@ -1668,6 +1670,9 @@ class AnnDataServer:
 
             self._server = self._bind()
             self.port = require_server_port(self._server.server_address[1])
+            if browsers_refuse(self.port):
+                # Said even when quiet: the address given is one that browsers refuse.
+                console_print("      " + refused_port_notice(self.port))
             self.server_info["port"] = self.port
             self.server_info["runtime"] = self.runtime
             # The documents name the bound port, so they are built after binding.
@@ -1713,6 +1718,7 @@ class AnnDataServer:
         A notebook viewer asks for the default port, the only local origin
         Google sign-in accepts, and takes the next free one when another
         viewer holds it (as cellucid-r's ``cellucid_view()`` does), saying so.
+        One that browsers refuse is passed over.
         """
         import errno
 
@@ -1724,6 +1730,8 @@ class AnnDataServer:
                 taken = error.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(error, "winerror", None) == 10013
                 if self.next_free_port and taken and 0 < port < 65535:
                     port += 1
+                    while browsers_refuse(port):
+                        port += 1
                     continue
                 refusal = bind_refusal(error, self.host, port, spelled=_argument_spelling)
                 if refusal is None:

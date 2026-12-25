@@ -20,18 +20,18 @@ Use these consistently and document them the same way:
 
 | Exception | When it should happen | What the message must include |
 |---|---|---|
-| {class}`~cellucid.ArgumentError` (a `ValueError`) | an argument breaks a rule: wrong type, value, shape or range, a key the data does not have, inputs that do not fit together | expected + received (type, shape, value; the keys there are), and what to do; its `code` names the rule, the same one cellucid-r's `cellucid_argument_error` has (`"argument-embedding-rows"`) |
+| {class}`~cellucid.ArgumentError` (a `ValueError`) | an argument breaks a rule: wrong type, value, shape or range, a key the data does not have, inputs that do not fit together | expected + received (type, shape, value; the keys there are), and what to do; its `code` names the rule, the same one `cellucid-r`'s `cellucid_argument_error` has (`"argument-embedding-rows"`) |
 | {class}`~cellucid.jupyter.ProtocolError` (a `ValueError`) | a command or an event breaks a rule of the viewer protocol | the rule broken; its `code` names it as the web app does (`"protocol-action-type"`), or, for a rule only the packages check, as they do (`"protocol-hello"`) |
 | {class}`~cellucid.SessionFileError` (a `ValueError`) | a session file of another format, one that breaks the format, or a history, branch, step or group it does not hold | the sentence the person reads; its `code` names the rule as the web app's reader does (`"session-chunk-twice"`), or, for a rule only the packages check, as they do (`"session-newer"`) |
 | {class}`~cellucid.RoundTripError` (a `ValueError`) | an apply of a session, a pull, a push or a subset of the viewer's cells breaks a rule | what does not fit, and what to do; its `code` names the rule as the web app does (`"push-cell-twice"`), or, for a rule only the packages check, as they do (`"apply-other-cell-order"`) |
 | {class}`~cellucid.SubsampleError` (a `ValueError`) | a subsample request breaks a rule of the subsampling specification | the argument and what it takes; its `code` names the rule as the web app's subsample does (`"subsample-share"`), or, for a rule only the packages check, as they do (`"subsample-size-twice"`) |
 | {class}`~cellucid.jupyter.ActionArgumentError` (a `ValueError`) | an action or a parameter of it cannot be sent as given | the parameter and what it takes; its `code` names the rule (`"action-parameter-missing"`, `"cells-not-in-dataset"`) |
 | {class}`~cellucid.WebCacheError` (a `ValueError`) | what a web app source sent, or what is kept of it here, is not one build of the app, or neither can be read | what is wrong with which file, and where the app was looked for; its `code` names the rule (`"web-asset-digest"`, `"web-app-unavailable"`) |
-| {class}`~cellucid.ViewerError` (a `RuntimeError`) | a viewer, its server or a request made to it is in no state to do what was asked: it has stopped, it answers between the cells of a notebook, it did not take the session | which viewer or request, and what to do now; its `code` names the reason, the same one cellucid-r's `cellucid_viewer_error` has (`"viewer-stopped"`, `"viewer-between-cells"`); for a session the viewer did not send or load, the `code` and `kind` the viewer named (`"session-other-dataset"`) |
+| {class}`~cellucid.ViewerError` (a `RuntimeError`) | a viewer, its server or a request made to it is in no state to do what was asked: it has stopped, it answers between the cells of a notebook, it did not take the session | which viewer or request, and what to do now; its `code` names the reason, the same one `cellucid-r`'s `cellucid_viewer_error` has (`"viewer-stopped"`, `"viewer-between-cells"`); for a session the viewer did not send or load, the `code` and `kind` the viewer named (`"session-other-dataset"`) |
 | {class}`~cellucid.jupyter.ActionError` (a `RuntimeError`) | the viewer refused an action | the viewer's own words; its `code` is the viewer's (`"no-such-field"`) |
 | {class}`~cellucid.ServerBindError` (an `OSError`) | the server cannot take its address: a port in use or refused, a host this machine does not have | the address, and the setting that resolves it; its `code` names the reason (`"viewer-port-taken"`, `"viewer-host"`) |
 | {class}`~cellucid.DataMappingError` (a `ValueError`) | an object a session is applied to cannot be read as the session's data mapping says: a gene name that is no text, a modality it does not have | what cannot be read; its `code` names the rule (`"mapping-name-not-string"`) |
-| {class}`~cellucid.WriteError` (an `OSError`) | a file or a store cannot be written: the disk is full, this process may not write there, or what is written cannot take its place | the path, and what to do; its `code` names the reason, the same one cellucid-r's `cellucid_write_error` has (`"write-cut"`, `"write-not-allowed"`, `"write-link-loop"`, `"write-not-moved"`) |
+| {class}`~cellucid.WriteError` (an `OSError`) | a file or a store cannot be written: the disk is full, this process may not write there, or what is written cannot take its place | the path, and what to do; its `code` names the reason, the same one `cellucid-r`'s `cellucid_write_error` has (`"write-cut"`, `"write-not-allowed"`, `"write-link-loop"`, `"write-not-moved"`) |
 | `FileNotFoundError` | missing file/dir path | the resolved path |
 | `TimeoutError` | waiting for UI/event too long | which event + how long waited |
 | `RuntimeError` | a failure of the package itself that no rule names | short reason + next action |
@@ -45,9 +45,9 @@ may change. When you add a rule:
 - a rule the web app checks too has the web app's code;
 - a rule only the packages check gets a code in
   `tests/fixtures/refusal_codes.json`: the code, which packages check it, and
-  the rule in one clause. cellucid-r holds the same file, byte for byte.
+  the rule in one clause. The R package holds the same file, byte for byte.
 
-`tests/test_refusal_codes_contract.py` (cellucid-r:
+`tests/test_refusal_codes_contract.py` (`cellucid-r`:
 `tests/testthat/test-refusal-codes.R`) reads every code the sources name and
 fails for one in neither place, and for a test that tells a refusal apart by
 its words. A file that cannot be read, one that is there already, and a failure of

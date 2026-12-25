@@ -7,8 +7,313 @@ The R package has its own notes: cellucid-r's
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.9.9]
+## [0.9.10]
 <!-- CELLUCID_VERSION -->
+
+Version 0.9.10 is a patch release on 0.9.9. It reads the files and sessions of
+0.9.9 as before. The web app has moved, so a Python or R package of 0.9.9 has to be
+updated to open a viewer (below).
+
+### Highlights
+
+- **The web app is at [app.cellucid.com](https://app.cellucid.com).** Links to the
+  old address lead there.
+- **A slow disk no longer stands in the way.** Where the browser's storage took
+  seconds to answer, a file could be refused, a dataset said to be gone or a
+  computed result left out of a file, though all of it was there.
+- **Two figures of one view are the same figure,** and one asked for just after a
+  change shows that change.
+- **A press always acts,** also on a list or a button that changes at that moment.
+- **No window at the start.** Your last dataset opens at once, and a first visit
+  begins with the ways to open data.
+- **A new logo, and a theme that follows your computer.**
+- **`cellucid serve` starts at once** on a Mac whose network does not tell the
+  computer its own name.
+
+### Breaking changes
+
+- **The web app has a new address, app.cellucid.com.** www.cellucid.com is the front
+  page now, and sends every old link on to the app, whole. What your browser kept for
+  the old address (saved states, My datasets, stored files, settings) stays there, and
+  the app at the new one does not see it. Session files and saved AnnData open as
+  before.
+- **Update the Python or R package:** `pip install --upgrade cellucid`. The package
+  loads the viewer from the new address. One of 0.9.9 finds no app at the old one and
+  says to update Cellucid; its viewer in a notebook stays empty. An earlier one ends
+  with an error about the list of the web app's files.
+
+### Web app
+
+#### The start
+
+- **No window stands over the page any more.** Your last dataset opens by itself,
+  with your work on it and nothing to close first. With nothing open, the page itself
+  holds the ways to open data: the datasets you opened last, a file, a folder and the
+  samples.
+- **Start over is beside *Open data*,** in the Session section. It closes the dataset,
+  or stops one that is opening, keeps your work and brings you back to the start. It
+  shows only while there is something to close.
+- **The logo in the sidebar leads to [www.cellucid.com](https://www.cellucid.com),** in
+  a new tab.
+
+#### The look
+
+- **Cellucid has a new logo:** a coral cell with light on it, and beside it the
+  name in the letters of scientific journals. The app, its tab and home screen
+  icons, the *Open in Cellucid* badge, the documentation, the plugin and the READMEs
+  show it. The letters are drawn, so it looks the same on every computer, and the
+  dark theme has a picture of its own.
+- **Theme has a third choice, System:** Cellucid is light or dark as your computer
+  is set, and changes with it while the page is open. Light stays the default. A
+  session holds *System* as such, so it opens as the reader's computer is set.
+  Agents and notebooks set it too (`layout_theme_set(theme="system")`), and
+  `layout_get()` says the theme chosen and the one shown (`theme_shown`).
+- **Cellucid is written with a capital wherever the app is meant:** in the app, in the
+  packages' messages and in the answer of `cellucid --version`. The package, the
+  command and `import cellucid` keep their names.
+- **Opening a session no longer changes the theme of your next visits.** The browser
+  kept the session's theme as if you had picked it, and one that an agent or a
+  notebook set.
+- **The page opens sooner,** in Firefox by about 0.2 s and in Chromium by less than
+  0.1 s.
+- **The synthetic cells of *Benchmark* have their colors again.** They were all gray.
+- **The value beside *Label size* is shown whole.** The panel's edge cut it: *11 p*.
+
+#### Opening and reading data
+
+- **With no network, a dataset held whole opens on a slow disk too.** It ended with
+  *This browser holds only part of …*, or with *This browser no longer keeps a copy
+  of …*. Cellucid now waits for the storage, which alone has the file, and never
+  takes its silence for an answer. Where the network comes back first, the dataset
+  opens from its host.
+- **A file that its host serves only whole opens on a slow disk, and after its host
+  was busy for a moment.** The first was downloaded again and again, and the second
+  failed with "Count must be a finite number".
+- **On a slow disk, genes open quickly again.** While Cellucid prepared a file for
+  reading by gene, each gene could take most of a second for as long as the page was
+  open, and a differential expression might not end.
+- **A dataset whose genes were read for every cell opens with them again,** from
+  what the browser kept, also over a slower connection or on a busier computer. It
+  opened with genes for a part of its cells there, and read those once more.
+- **A dataset opened while the viewer is out of sight no longer slows the openings
+  after it.** The time until someone looked was taken for the time that showing the
+  cells takes, so the next dataset could open with a handful of cells and fill up
+  from there.
+- **A file asked for while the page still starts opens.** A browser shows its file
+  dialog, and its question whether a file may be read again, only for about five
+  seconds after a press. On a slow computer the page took longer: no dialog came, or
+  the file was said to be not allowed. The page now asks at once, and only the
+  opening waits.
+- **A host that limits its requests is said so from the first refusal.** When
+  Zenodo, GitHub or Hugging Face refused several requests at once, the first was said
+  as an error of the host and counted toward giving up; now each waits until the
+  host answers again, as the message says.
+- **The line of a download goes on when its host stops in the middle of the first
+  answer.** It stood still.
+- **Opening a file no longer stands still by chance in Safari.** What decompresses
+  its values could sleep on for up to half a minute.
+
+#### What this browser keeps
+
+- **"No answer" from the browser's storage is no longer taken for "not here".** Where
+  it gives none within five seconds, Cellucid says so and asks again by itself:
+  - a file of your own that a method reads, such as raw droplets or a gene set, is
+    not called *Not raw droplets Cellucid can read* or *Not stored, and no
+    connection*, and one opened on this page is read whatever the storage does;
+  - a computed result of an earlier visit does not read **not made yet** for the
+    whole visit, and appears once the storage answers; until then no session file is
+    saved without it, and Cellucid says to try again;
+  - a gene set, network or model that an earlier visit stored is offered as stored,
+    where a form went on offering its download;
+  - a dataset held in part no longer says that this browser holds no copy of it;
+  - *My datasets* keeps its rows, with an opened *Details* or a question of *Forget*,
+    and the empty viewer its last datasets.
+- **A computed result is kept also when the storage was slow to answer.** The first
+  one after opening a dataset could stay in the tab's memory, unsaid: a reload lost
+  it, and **Save AnnData with this state** left it out. It is now written as soon as
+  the storage answers. Until then its row reads **this visit only**, and Cellucid asks
+  before you leave the page or open another dataset.
+- **Session › Stored says *Reading…*** until the browser has said what it keeps, and
+  **Manage…** opens its window at once and fills it as the answers come. Where the
+  storage was slow, the window came seconds after the press, over what you had gone
+  on to.
+- **Forget and Remove say when the storage gives no answer.** *My datasets › Forget*,
+  *Remove* in *Session › Stored*, and what signing out of Google or Microsoft asks
+  could wait for it without end. They now stop after 5 seconds, say so, and forget
+  nothing they could not read.
+- **My datasets › *Export…* pressed at once has everything ticked,** and its
+  **Cancel** ends the export. Pressed before the list was read, it showed your
+  datasets unticked, and after a Cancel the file still came. Escape, × and a library
+  file dropped on the page end it too, and Cellucid says that no file was written. No
+  report, table, picture or session file comes after its Cancel either.
+- **The menu of *My datasets* is right while it is open.** Opened just as a dataset
+  had appeared, it offered that dataset as one to open again until you closed it.
+
+#### Figures and pictures
+
+- **A figure on *Nebula*, *Abyss* or *Aurora* has the sharpest sky, the same
+  every time.** How sharp it was followed how fast, and how busy, the graphics
+  processor was, so two figures of one view could differ.
+- **A figure whose background the browser lost while it was made is drawn
+  again.** After a reset of the graphics card it was refused, and could advise a
+  smaller size, which had nothing to do with it.
+- **A figure asked for just after a change shows it:** the edges of *Show
+  connectivity edges*, the smoke, the shadow and the tints that a new background
+  makes of the cells, and the smooth edges of **Antialiasing**. So does a picture of
+  the screen that an agent asks for (`view_picture` with `source="screen"`), of a
+  vector field, a PAGA graph, a background or the smoke just switched on.
+- **A figure asked for before its viewer was ever seen is as one asked for later.**
+  Its cells had hard edges, and on a tissue's image the cells without a value had a
+  gray made from the background: nearly black on a black one. Of sections side by
+  side, that gray is now made from all of them, not from those that had been in view.
+- **What a notebook's cell or an agent asks of a viewer that is out of sight is
+  answered at once,** where the notebook is scrolled past the viewer or its tab is
+  behind another. A computation waited there until the viewer was seen again, and a
+  figure with the smoke or a sky behind the cells could take minutes. A picture of the
+  screen of such a viewer is refused, with what to do: most browsers draw nothing of
+  it, so it never came. `source="figure"` needs no screen.
+- **In Firefox on a Mac, the last letter of a legend is no longer cut at the plot's
+  edge,** as in *annotation ≤ 1e-10* beside a volcano, on the page and in the file.
+  Every text on a plot stands by its letters now, in the same place in every browser.
+- **What the two sides of the differential counts mean stays clear of the title** you
+  give the plot, and takes a second line where one is too short.
+
+#### Presses, dialogs and messages
+
+- **A press always acts.** Where a button, a row or a list was made anew or moved
+  while you pressed it, nothing happened, without a word, or another choice was met.
+  It was so for:
+  - a dataset or **Open a file…** at the start, and **Open a session file…**
+    and **Save file** on a slow disk;
+  - *Open Gene programs*, *Open Marker genes*, *Open Differential expression* and
+    *Make* above Enrichment's **Run**, and a tick in a list of categories, such as
+    *Terminal states* or *Groups to test*;
+  - a gene the search lists, a gene's × in a list, a gene's legend, a category's
+    checkbox and **Restore** of a deleted field;
+  - a suggestion in a chat, a link under *Details*, and a **Cancel** beside a job that
+    ended;
+  - what stands at the very end of the sidebar;
+  - in Safari, a button whose words changed, such as *Computed (2)*, and the dataset's
+    name at the foot of a phone's screen.
+- **A question of an agent, or of an app that asks to connect, is answered only by a
+  press made on it.** Where several wait, the next takes the place of the one just
+  answered: the second click of a double click on **This chat**, or a press that a
+  busy page heard of late, allowed it before anyone had read it. An app's question
+  opens on its words now, not on **Deny**: Enter pressed twice, or while you type,
+  answers nothing. A confirmation that has just opened takes no such press either.
+- **A dialog closed and opened again is the new one.** The end of the work begun in
+  the first closed *Cut*, *Combine*, *Group* and *Order categories* and **Open…** with
+  what had been typed since, cleared the rows just pasted under *From a table*, took
+  away *Delete for good?*, and denied an app that asked to connect without asking you.
+  What a closed dialog had begun is said on the page: that its file came, or that it
+  was refused.
+- **An analysis's form stands while other things change.** A highlight page made,
+  named or colored elsewhere, and genes and fields that came meanwhile, built the form
+  anew: a gene half typed was gone, and the keyboard's place with it.
+- **On a phone, messages keep out of the way and are not lost.** One with something to
+  press, such as **Show** of *This file has no default UMAP*, comes back once the
+  cards of an opening have gone. None lies over an analysis window at full height,
+  where *Show 2 earlier messages* covered its close button.
+- **The sidebar no longer jumps on a computer with a slow disk.** *No answer from
+  storage* came and went under My datasets; the button says it now.
+- **A double click on a plot or its legend always counts,** also where drawing the
+  plot takes long: the axes go back, and one entry of the legend is left alone. On a
+  touch screen a double tap in the history always shows its step, once, and a short
+  tap on a cell no longer brings its card up on a busy page.
+
+#### Genes and their names
+
+- **Enter right after typing a name takes the gene you mean.** Until the table of
+  common names was read, `CD20` colored by CD207, whose name starts so, and `PD-1` was
+  said to be no gene. Enter now waits for the names and says so, in the search of
+  everything (Ctrl+K), an analysis's gene menu and a list of genes too, and **Run**
+  waits for a name just added to its list, which was left out of the run. Where the
+  names cannot be read, a notification says which gene was taken.
+- **A protein typed as far as its underscore is the one Enter takes.** `CD8a_`
+  took the gene CD8A although **CD8a_TotalSeqB** was what the name went on to.
+- **What Enter answers in the gene box stays said.** *NOTAGENE1 is not a gene in
+  this dataset.*, which a screen reader speaks, gave way to a general line as soon as
+  the common names had been read.
+- **The gene search stays open while you are on its button.** Moved with Tab to
+  *Choose gene names…* or *Name genes by it*, the list closed when the names of genes
+  had been read, and Enter did nothing (Chrome, Edge).
+- **Visible range reaches as far as a gene's values do, also once more cells are read.**
+  Its sliders and boxes kept the range of the first cells: a minimum typed as 30 was
+  set to 13, the largest value until then, and one step of the slider hid every cell
+  above it.
+- **A share of the cells stays as you set it** while others are read: the one under
+  *Genes read for*, whose **Read** did nothing, and the one of Session › Subsampling
+  after *Apply*.
+
+#### Sessions and analyses
+
+- **Save file pressed while a session is still being put back writes the file once
+  the session is whole,** with its histories. It ended in an error, *A share holds
+  the history shown*, and after **Continue** its dialog had to be closed and opened
+  again.
+- **A session keeps *Only genes in: Highly variable*.** Marker genes and
+  Differential expression went back to all genes, without a word, where the
+  session was opened before the file's marked genes were read, and the same step
+  asked by an agent was refused.
+- **A result just made is no longer called *not made yet* for a moment.** The run left
+  the queue before the page had its values, and the list offered **Make** once more.
+- **The same order in every language.** Categories sorted by name in a plot, and
+  what a session keeps in order, followed the language the computer is set to: in
+  Czech "ch" came after "h".
+- **A computation no longer stops for good now and then in Safari.** The workers of a
+  *reference mapping*, about one run in a hundred, waited for one another for ever.
+- **In Firefox, a page open all day no longer keeps every list it has shown** in
+  memory: the rows of each legend, filter list and list of groups.
+
+#### Agents and signing in
+
+- **An agent is told what is not known yet, never a wrong answer.** `compute_list` and
+  `compute_result` wait for a result whose values are not here yet, where they said
+  `ready` or `not-made`. `list_datasets` gives null for `agent_can_open` while the
+  storage has not answered, where it said that only you can open the file, and a
+  dataset you opened both from a file and from an address opens from the address
+  meanwhile. Agents, Python and R are told when the common names of genes cannot be
+  read, where `CD20` was refused as if it were no gene of the data.
+- **A chat with one of OpenAI's newest models costs about half.** Since GPT-6.2,
+  OpenAI charged Cellucid's instructions in full at every step; they are now read
+  from its cache like the rest of the chat.
+- **Claude Code asks once for all of Cellucid's own tools** when you ask for an
+  analysis, where one analysis asked 45 times. What Cellucid itself asks you, such as
+  whether it may open a file outside the folders you let it use, is still asked.
+- **Setting Cellucid up in an AI app works without `git`,** which a new Windows
+  computer does not have: the app then leaves the plugin out and adds Cellucid
+  itself. The request says what is downloaded, about 130 MB, where it said 400 MB,
+  which is what it takes on the disk.
+- **Signing in to GitHub in Safari shows no error on the way,** where *The analysis
+  tools could not load* came up as the page left for GitHub. **Back** soon afterwards
+  no longer costs the analysis tools until a reload.
+
+### Python
+
+- **On a Mac whose network does not tell the computer its own name, a viewer starts at
+  once.** On a VPN, behind a firewall or with no network, `cellucid serve`, a viewer in
+  a notebook and the first dataset an AI app opened could stand still for half a minute
+  or longer before anything showed.
+- **Working without a window leaves only whole files in your results folder.** On
+  Windows, `cellucid mcp --headless` could leave a file beside a figure or a table
+  whose name ends in `.crdownload`: the name the browser had used while it wrote. The
+  browser now writes into a folder of its own, and Cellucid puts each file into yours
+  once all of it is there. One that could not be written, on a full disk for example,
+  is said to the agent with the reason, and the other files are still written.
+- **Any free port is one your browser opens.** Where Windows is set to give low ports,
+  `port=0` and what opens beside a viewer could get one that every browser refuses
+  (`ERR_UNSAFE_PORT`), and the page stayed empty. If you ask for such a port by its number,
+  you get it, and are told that a browser opens it only through a tunnel.
+
+### Development
+
+- **The logo** has one source, `assets/brand/logo.json` of the web app's repository,
+  and `scripts/generate-brand-files.mjs` draws every logo, icon and badge from it.
+- **A page that the released package cannot work with does not go live** before the
+  next release: the web app's tests run the newest `cellucid` of PyPI beside the page
+  of the commit.
+
+## [0.9.9] - 2026-12-24
 
 Version 0.9.9 is a patch release on 0.9.8. Files prepared and dataset catalogs
 written with 0.9.8 are read as before; sessions and saved states of 0.9.8 are
@@ -14017,6 +14322,7 @@ declared `0.0.9`. Release 0.9.1 restores one exact version across both systems.
   - Jupyter integration (`show()`, `show_anndata()`)
 - Export functionality for web deployment
 
+[0.9.10]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.10
 [0.9.9]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.9
 [0.9.8]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.8
 [0.9.7]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.7

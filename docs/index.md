@@ -25,7 +25,7 @@ the browser and are not uploaded.</p>
 
 :::{container} cl-hero-actions
 
-```{button-link} https://www.cellucid.com
+```{button-link} https://app.cellucid.com
 :color: primary
 
 {octicon}`link-external;1em;sd-mr-1` Open Cellucid
@@ -403,22 +403,22 @@ licensed and developed in the open.
 
 Cellucid is one product in a few repositories, with clear handoffs:
 
-- [cellucid](https://github.com/theislab/cellucid) is the web application.
-- [cellucid-python](https://github.com/theislab/cellucid-python) writes
+- [`cellucid`](https://github.com/theislab/cellucid) is the web application.
+- [`cellucid-python`](https://github.com/theislab/cellucid-python) writes
   Cellucid-ready AnnData and MuData, serves every format the viewer reads, and
   embeds the viewer in notebooks.
-- [cellucid-r](https://github.com/theislab/cellucid-r) views Seurat and
+- [`cellucid-r`](https://github.com/theislab/cellucid-r) views Seurat and
   SingleCellExperiment objects from R and writes the same Cellucid-ready
   AnnData.
-- [cellucid-datasets](https://github.com/theislab/cellucid-datasets) hosts the
+- [`cellucid-datasets`](https://github.com/theislab/cellucid-datasets) hosts the
   public sample catalog, including the standard Pancreas dataset.
-- [cellucid-library](https://github.com/theislab/cellucid-library) holds gene
+- [`cellucid-library`](https://github.com/theislab/cellucid-library) holds gene
   sets, pathway and transcription-factor networks, ligand and receptor pairs,
   cell type models, gene names, gene positions and orthologs, each with its
   licence and citation.
-- [cellucid-demo-custom-datasets](https://github.com/theislab/cellucid-demo-custom-datasets)
+- [`cellucid-demo-custom-datasets`](https://github.com/theislab/cellucid-demo-custom-datasets)
   is a tiny, inspectable model for your own public catalog.
-- [cellucid-annotation](https://github.com/theislab/cellucid-annotation)
+- [`cellucid-annotation`](https://github.com/theislab/cellucid-annotation)
   provides the repository contract for community annotation.
 
 ```{toctree}

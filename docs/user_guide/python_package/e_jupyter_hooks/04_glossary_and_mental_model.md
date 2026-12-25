@@ -7,7 +7,7 @@ Hooks are much easier to debug if everyone uses the same words for the same thin
 ### Cellucid (web app)
 The browser-based viewer UI. In notebooks, it runs inside a widget in the cell's output.
 
-### cellucid-python (Python package)
+### Cellucid for Python (`cellucid-python`)
 The helper package you use from Python/CLI. It can:
 - serve datasets (an AnnData store the viewer reads itself),
 - show the Cellucid UI in notebooks (a widget),
@@ -80,7 +80,7 @@ Browser security concepts that explain many failures:
 See {doc}`13_security_cors_origins_and_mixed_content`.
 
 ### The web app on this computer
-A browser-tab server serves the web app from a copy it keeps, fetched from `https://www.cellucid.com` at the first start and brought up to date at later ones, from the same origin as the dataset. A notebook widget keeps none: the browser loads the app from `web_source_url`.
+A browser-tab server serves the web app from a copy it keeps, fetched from `https://app.cellucid.com` at the first start and brought up to date at later ones, from the same origin as the dataset. A notebook widget keeps none: the browser loads the app from `web_source_url`.
 
 Controls (browser-tab viewers):
 - Its folder: `web_cache_dir=...`
@@ -99,7 +99,7 @@ Controls (browser-tab viewers):
 │                                                                      │
 │  Browser (notebook frontend)                                         │
 │   └─ the widget's output runs the Cellucid web app                   │
-│      (loaded from https://www.cellucid.com)                          │
+│      (loaded from https://app.cellucid.com)                          │
 │                                                                      │
 │  The notebook's own connection carries one viewer channel:           │
 │   Python → viewer: commands      viewer → Python: events             │

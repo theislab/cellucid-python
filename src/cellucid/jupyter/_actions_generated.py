@@ -4964,8 +4964,8 @@ class ViewerActions:
             The seed of the placement's draws. The labels draw nothing: they are the same under every
             seed. Default ``0``.
         reference : str or None
-            the dataset read beside the open one: a sample, one of My datasets, a link, or (cellucid
-            mcp) a path. Default ``None``.
+            the dataset read beside the open one: a sample, one of My datasets, a link, or (\`cellucid
+            mcp\`) a path. Default ``None``.
         reference_cells : float or None
             a share (1 or less) or a count (above 1) of the reference's cells, chosen uniformly; null
             for every cell. Default ``None``.
@@ -7767,7 +7767,8 @@ class ViewerActions:
         name : str
             A sample's name or id, a name from My datasets, a link to a dataset (a file, a Zarr store, a
             dataset folder, a CELLxGENE, Zenodo, Figshare or GitHub address), an accession (GSE123456, a
-            DOI), a Cellucid server (localhost:8765), or, where cellucid mcp opened the viewer, a path.
+            DOI), a Cellucid server (localhost:8765), or, where \`cellucid mcp\` opened the viewer, a
+            path.
         allocation : {"proportional", "balanced"}
             Stratified: how the cells are split over the categories. Default ``'proportional'``.
         count : int
@@ -7804,7 +7805,7 @@ class ViewerActions:
     ) -> ActionRequest:
         r"""Make a share link.
 
-        The public link that opens the dataset shown on www.cellucid.com for anyone, with its "Open in
+        The public link that opens the dataset shown on app.cellucid.com for anyone, with its "Open in
         Cellucid" badge and an embed snippet, as Share in Session › Open data makes them; what a link
         carried to grant access is left out. With session, the address of a session file saved on this
         dataset, the link opens that session too; without it, it does where the page was opened from
@@ -11829,7 +11830,8 @@ class ViewerActions:
         r"""Read the layout.
 
         The sidebar's sections (docked or floating, where, open or closed), whether the sidebar shows
-        and how wide, and the theme.
+        and how wide, and the theme: the one chosen (\`theme\`) and the one the page shows now
+        (\`theme_shown\`).
 
         Action ``layout.get``. It reads only and changes nothing; ``request.result()`` is what it reads.
 
@@ -12049,11 +12051,12 @@ class ViewerActions:
 
     def layout_theme_set(
         self,
-        theme: Literal['light', 'dark'],
+        theme: Literal['light', 'dark', 'system'],
     ) -> ActionRequest:
         r"""Choose the theme.
 
-        Show the app light or dark.
+        Show the app light or dark, or with \`system\` as the person's computer is set, following it
+        while the page is open. For this page: the theme the person picked for their next visit stays.
 
         Action ``layout.theme.set``. It changes the viewer's layout, as one step of the viewer's
         history, which the person can undo; ``request.result()`` is its outcome and ``request.step`` the
@@ -12061,7 +12064,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        theme : {"light", "dark"}
+        theme : {"light", "dark", "system"}
             See the action's summary.
 
         Returns

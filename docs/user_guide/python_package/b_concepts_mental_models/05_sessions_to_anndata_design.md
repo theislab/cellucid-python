@@ -42,7 +42,7 @@ answers from memory through the reading model ({mod}`cellucid.history`):
 branches, turns, notes and journal), `history.step(id).state()` the state
 after a step, `step.diff(other)` what differs between two steps, and
 `session.conversations(history)` the conversations kept with a history.
-cellucid-r reads the same records function for function
+The R package reads the same records function for function
 (`cellucid_read_session()`, `cellucid_history()`, `cellucid_steps()`, ...).
 
 ### 3) AnnData mutation (safe, minimal, DRY)
@@ -111,7 +111,7 @@ only a column or gene set an earlier apply wrote), `remove` (a result by a
 grouping whose column the apply changed) or `not-applied` (with the reason). Every apply that writes appends one provenance record to
 `adata.uns["cellucid"]["history_applied"]` (JSON text holding a list).
 
-The rules are the same in cellucid-python, cellucid-r
+The rules are the same in `cellucid-python`, `cellucid-r`
 (`cellucid_apply_session()`) and the web app (whose **Save AnnData with this
 state…** writes a new `.zarr.zip` of the open dataset with the state shown
 applied, {ref}`history-save-anndata`), and the three are held to one shared

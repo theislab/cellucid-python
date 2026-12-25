@@ -852,7 +852,11 @@ it ends:
 ```text
 [cellucid:read] Sparse X, indexed by gene — 45%, 98 MB read, 112 MB/s, ~2 s left, 41 requests, 5210 chunks decoded to 512 MB, 1.1 s (reading)
 [cellucid:read] 2 genes of X — 137 KB read, 9 requests, 1 from cache, 16 chunks decoded to 192 KB, 6 ms (done)
+[cellucid:read] obsp['neighbors_connectivities'] for a computation — 12 MB read from this browser's storage, 4 requests, 5 chunks decoded to 12 MB, 31 ms (done)
 ```
+
+A line names where the bytes came from only for a computed result: this
+browser's storage or this tab's memory.
 
 `app/read-progress-notifications.js` shows the reads a person waits for that
 nothing else shows as one job card ({ref}`job-cards`), in plain words: its
@@ -1185,7 +1189,9 @@ first go, and an opening of one of those reads its file again.
 
 **Session › Stored** (`app/ui/modules/kept-stores-line.js`) sums up what is
 kept; **Manage…** opens the Stored dialog
-(`app/ui/modules/kept-stores-dialog.js`):
+(`app/ui/modules/kept-stores-dialog.js`) at once, and it lists what is kept
+once that is read (a storage may take seconds to answer); until then it shows
+what it read last, or that it reads, and its Remove buttons are off:
 
 | Row | What it lists | Code |
 |---|---|---|
@@ -1222,10 +1228,15 @@ the browser's figures) and `navigator.storage.persisted()` (*Kept when space
 is low*); `keepKeptStoresWhenSpaceIsLow` calls `navigator.storage.persist()`
 only on the person's click (**Keep it when space is low**). Without storage
 the Stored row says *Kept for this tab only* and the dialog lists no dataset.
+Until what is kept is read for the first time the row says *Reading…*, which is
+why **Manage…** is off.
 While the browser's storage gives no answer (`utils/storage-wait.js`) the row
 says *No answer from storage*, and the dialog lists what did answer, says that
 this is not all, and keeps **Remove all** off, which asks first about the saved
-states it lists; both show the rest once it comes.
+states it lists; both show the rest once it comes. A press that forgets or
+removes reads what it takes from first, as a press waits (`askOnPress`), and
+where that gives no answer says so and forgets nothing
+(`forgetMyDatasets`, `sign-out-question.js`).
 
 #### When a dataset changes
 

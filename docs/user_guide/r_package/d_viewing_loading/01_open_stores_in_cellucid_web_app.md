@@ -43,7 +43,7 @@ cellucid_prepare(
 
 Then:
 
-1. Open <https://www.cellucid.com>.
+1. Open <https://app.cellucid.com>.
 2. In the **Session** panel, under **File or folder**, click **Open…**, then
    **File…**.
 3. Select `my_dataset.zarr.zip`.

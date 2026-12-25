@@ -33,7 +33,7 @@ files:
 | `GSM9843410_12hpf_umap_projection.csv.gz` | each cell's `UMAP-1`, `UMAP-2` |
 | `GSM9843410_12hpf_clusters_ID.csv.gz` | each cell's `Cluster` |
 
-1. Open [Cellucid](https://www.cellucid.com), close the window it begins with
+1. Open [Cellucid](https://app.cellucid.com), close the window it begins with
    ({kbd}`Escape`) and expand **Session**.
 2. Paste this into the **Link or server** bar under **Open data** and click
    **Open**:
@@ -42,7 +42,7 @@ files:
    geo:GSE336826/GSM9843410_12hpf_scRNA_matrix.mtx.gz
    ```
 
-   or open [this link](https://www.cellucid.com/?data=geo:GSE336826/GSM9843410_12hpf_scRNA_matrix.mtx.gz),
+   or open [this link](https://app.cellucid.com/?data=geo:GSE336826/GSM9843410_12hpf_scRNA_matrix.mtx.gz),
    which carries the same address.
 3. Cellucid lists the series' files, pairs the matrix with the features and
    barcodes that share its name, and finds the two cell tables whose names
@@ -84,7 +84,7 @@ mast cells across organs, CC0) holds one of 371 mouse mast cells,
    zenodo:8071138/Mice_Mast_cells.Rds
    ```
 
-   or open [this link](https://www.cellucid.com/?data=zenodo:8071138/Mice_Mast_cells.Rds).
+   or open [this link](https://app.cellucid.com/?data=zenodo:8071138/Mice_Mast_cells.Rds).
 2. The `.rds` is read once as it downloads (19 MB, about 17 seconds): Cellucid
    reads R's own file format itself, so no R is needed.
 3. The object opens on its UMAP (`X_umap`, from the reduction `umap`) with
@@ -156,7 +156,7 @@ cell-major), its genes named by Ensembl ids with the symbols in
 fits and says so.
 
 1. Paste this into the **Link or server** bar and click **Open** (or open
-   [this link](https://www.cellucid.com/?data=cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479)):
+   [this link](https://app.cellucid.com/?data=cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479)):
 
    ```text
    cellxgene:9f222629-9e39-47d0-b83f-e08d610c7479

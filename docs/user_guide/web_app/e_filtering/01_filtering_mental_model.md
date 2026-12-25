@@ -38,7 +38,7 @@ This is the single most useful thing to know before you touch a control.
 ```
 
 ```{figure} ../../../_static/screenshots/filtering/window-clusters-three-hidden.png
-:alt: The same window after unchecking Ductal, Ngn3 high EP and Ngn3 low EP: those points are absent from the canvas, their legend rows are unchecked and read 0 of their cell counts, and the Filters block reads Showing 1,876 of 3,696 cells above one clusters row.
+:alt: The same window after unchecking Ductal, Ngn3 high EP and Ngn3 low EP: those points are absent from the canvas, their legend rows are unchecked, the row under the pointer reads 0 / 916 cells, and the Filters block reads Showing 1,876 of 3,696 cells above one clusters row.
 :width: 1440px
 
 **After.** Three categories unchecked. The cells are *gone from the picture*,

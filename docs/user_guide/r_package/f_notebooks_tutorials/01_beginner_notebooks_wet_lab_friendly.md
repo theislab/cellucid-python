@@ -61,7 +61,7 @@ file.size(path)
 
 ## Step 3 — Open it
 
-1. Go to <https://www.cellucid.com>.
+1. Go to <https://app.cellucid.com>.
 2. Press **Open a file…** in the window it begins with (with a dataset open:
    **Session › Open data › Open… › File…**).
 3. Choose the file printed in Step 2.

@@ -51,21 +51,31 @@ The goal here is to make validation repeatable.
   to the tree by `tests/test-suites-contract.test.mjs`; the table "What to
   run when" in the web repository's `CONTRIBUTING.md` (Testing & validation)
   says which to run at each point.
-- A browser test that compares a time with a price declares the
+- No test that a hosted machine runs compares a time. A browser test that
+  compares a time with a price or a limit declares the
   tag `@alone` (`BROWSER_ALONE_TAG` in `scripts/test-suites.mjs`). A time
   taken beside other work measures that work too, so no other run holds it,
   CI's included: `CELLUCID_BROWSER_SET=alone npm run test:browser --
   --project=chromium` runs only those tests, one engine a run, on a machine
-  running nothing else, and each says the machine's load beside its numbers
+  running nothing else, and each says what it measured beside its limit
   (`compute-scale.spec.mjs`; the price tests of
-  `compute-workflow-counts.spec.mjs` and `compute-workflow-trajectory.spec.mjs`,
-  whose walks other runs hold). The maintainers run them as a row of their
+  `compute-workflow-counts.spec.mjs` and `compute-workflow-trajectory.spec.mjs`;
+  how long the page's thread is held, in `analysis-no-long-tasks.spec.mjs`,
+  `analysis-dotplot.spec.mjs` and `analysis-picture.spec.mjs`). What such a
+  test checks besides its times is a test of its own that every run holds,
+  and it counts work: the tasks handed to the workers, the frames drawn, the
+  timers armed. The maintainers run the timed ones as a row of their
   own, apart from every other test. A time is held to its price on any machine
   (`tests/browser/helpers/compute-run-measure.mjs` `timeHeldToPrice`), never to
   a fixed number of seconds; the page's frames are judged only where it draws
   on a GPU, and recorded elsewhere.
-  `tests/test-suites-contract.test.mjs` holds each set to Playwright's own
-  listing.
+  `tests/browser-listings-contract.test.mjs` holds each set to Playwright's own
+  listing, and `tests/test-suites-contract.test.mjs` refuses a comparison with
+  a measured time in any other test: it finds them in the source (`tests/helpers/measured-times.mjs`), in a browser
+  spec by the clock's difference and by the names times go by (`heldMs`,
+  `elapsed`, `longTasks`), in a contract test by the clock's difference alone,
+  where nearly every `...Ms` is a price computed from stated rates. A floor
+  under a time is none: no machine is too slow for it.
 - `npm run test:browser:repeat` runs the browser specs a change touches many
   times in every engine; see
   [Browser specs that wait for state, not time](#browser-spec-stability).
@@ -126,39 +136,200 @@ it has no time for first, then the others longest first. A file whose own tests
 outlast the rest of a run is split into sibling files over one shared module,
 each running a part of its tests ({doc}`38_decisions_testing_and_hosted_runners/01_contract_suite`).
 
+**What a contract file costs is said, and never limited.** Every push pays each
+file three times, on machines of three or four processors, and a new file of a
+minute passes like one of a second. So a run ends with the time it took, the
+processor seconds (on Linux) and its ten slowest files. Those seconds are of
+files beside one another, waiting for a processor included. What a file costs
+alone, with the threads and processes it starts, one command measures: before a
+push, of the files the push changes and those that import a test module it
+changes, naming every one over 20 processor seconds:
+
+```bash
+python3 scripts/list-heavy-contract-tests.py     # --all, or files by name; --since, --over
+```
+
+A file on that list is a line to look at, not a failure. What has made one
+cheaper, each asserting the same: a listing, a build or a fixture made once and
+read by every test that needs it; the same question asked once where several
+shapes of the data give it; a helper that did its bookkeeping for every value
+or array instead of for those asked about.
+
 In CI (the workflow "Web app tests", `cellucid/.github/workflows/test.yml`),
 `npm test` runs on Ubuntu, macOS, and Windows on Node 26
-(Node.js 26 or newer is required), each job bounded at 45 minutes. Every push and pull request runs the
-browser suite in Chromium, Firefox, and WebKit on Ubuntu, plus WebKit on
-macOS, in the shards the browser job's matrix lists; every engine on every operating system runs
-nightly and on manual dispatch, except WebKit on Windows (Playwright's
-Windows WebKit is the WinCairo port, not Safari). A failed browser job
+(Node.js 26 or newer is required), in three parts a system, a machine each
+(`npm test -- --part=k/3`: every third file of the sorted list,
+`scripts/lib/contract-parts.mjs`), each bounded at 45 minutes; a push runs
+fewer of them on macOS ({ref}`ci-tiers`). A failed browser job
 uploads its Playwright screenshots and error context as a workflow artifact.
-A further job, `viewers`, runs the Python and R viewer specs against the
-packages installed from their checkouts ({ref}`sibling-repositories-and-environment-variables`).
 
-Each browser job runs one shard through `scripts/run-browser-shard-bounded.mjs`,
-which refuses a shard whose files need more browser processes than its
-runner allows. A test belongs to the spec file whose top-level suite holds
-it, not to the file its `test()` call is written in (the control walk's six
-files declare theirs through `helpers/control-walk.mjs`), and before each
-batch runs the runner lists exactly what it will pass to Playwright and
-refuses a selection other than the plan.
-`tests/browser-shard-capacity-contract.test.mjs` plans every shard of the
-matrix for every engine and runner from one Playwright listing:
-`tests/helpers/shard-plan-reporter.mjs` replicates Playwright 1.65.0's
-`createTestGroups` and `filterForShard` (a group weighed by its tests not
-expected to be skipped), refuses another version, and is compared test for
-test with real `--shard` listings of every other shard and the last, which
-hold every boundary. The browser job's shard count follows the specs by a rule: it is
-the fewest at which every shard of every engine fits its bounded processes on
-every runner. Playwright splits a run by test count, so a shard of many small
-spec files is what overflows the 48 files a shard holds (six a process). The
-contract plans every count from one to a few past the matrix's in the same
-listing (`CELLUCID_SHARD_PLAN_TOTALS`) and fails, naming the count and the
-workflow lines to change (the matrix's `shard`, the macOS WebKit `include`
-rows, the steps' `matrix.shard == '1/<n>'`), when the matrix is not that
-count.
+(ci-tiers)=
+### What a push, a pull request and a night run
+
+| Job | A push to `main` | A pull request | A night, and a run by hand | Sunday's night, and everything by hand |
+| --- | --- | --- | --- | --- |
+| `node`, `node-macos`: every contract | Linux, Windows | Linux, macOS, Windows | Linux, Windows | Linux, macOS, Windows |
+| `browsers`: every spec | Chromium on Linux | the three engines on Linux | Firefox and WebKit on Linux | the three engines on Linux, Chromium and Firefox on Windows |
+| `browsers-macos` | — | — | — | every spec and the control walk in Chromium, every spec in WebKit, the smoke specs and the set `mac-night` in Firefox |
+| `chosen-browsers`: the smoke specs and what the system does its own way | the set `mac` in WebKit on macOS, and there the contracts that ask something of the machine; `windows` in Chromium and Firefox on Windows | the two sets | — | — (`browsers`, `browsers-macos` hold them) |
+| `night-macos`, `night-windows`: what the system alone decides, beside those sets | — | — | the set `mac-night` in the three engines, `windows-night` in Chromium and Firefox | — (as above) |
+| `control-walk` | Linux | Linux | — | Linux and Windows |
+| `smoke`: the smoke specs, served the other way ({ref}`browser-suite-served-either-way`) | the three engines on Linux, and Firefox and WebKit served as usual | the three engines on Linux | — | the three engines on Linux |
+| `viewers`: the real Python and R packages | all but Suo at full size | all | all | all |
+
+- **A push is answered within about 20 minutes**, and one of all three
+  repositories at once in about 26. Our own cluster has run every
+  spec in the three engines on Linux, and every contract as each other system,
+  before it (`CONTRIBUTING.md`, "What to run when"), so a push runs what only
+  GitHub's machines show.
+- **A push asks for three Macs.** GitHub gives the organization five at once, and
+  the two packages take one each when all are pushed together, so a fourth part
+  would begin when the others have ended. Each of the three runs a third of the
+  set `mac` and a third of the contracts that ask something of the machine
+  itself: they start a process, open a port, write or list files, or read a clock.
+  A rule tells which, by what a file imports (`scripts/lib/machine-contracts.mjs`),
+  so a new file needs no entry. `npm test -- --of-the-machine` runs them and says
+  how many they are. The others see nothing of the machine;
+  `npm run test:elsewhere -- macos` runs all of them as on a Mac before the push,
+  and Sunday's night on a real one.
+- **A newer push ends the older one's run**, and a pull request's newer commit
+  its older's (`concurrency`). The run ended is `cancelled`, not passed: nothing
+  of it goes live, and the newer commit's run answers for both. A night and a run
+  by hand are never ended by another.
+- **A night asks what the push of its commit was not asked.** The first job
+  (`kind`, `scripts/what-a-night-asks.py`) looks for a push's run of exactly that
+  commit whose every part ended green or red. Where there is none (it still goes
+  on, a newer push ended it, or GitHub does not say), the night asks all a push
+  asks too. What reads the siblings (`node`, `viewers`) runs again at night:
+  their `main` moves without a push here. So a green night says nothing of
+  a commit whose push was red, and puts nothing live.
+- **A night asks nothing of a commit whose night has ended**, green or red: what
+  it left red stays red until a newer commit or a newer answer. A run by hand
+  counts as the night of its commit, and itself always runs. The first job finds it,
+  the run's summary begins with "Nothing new since", and every other job is skipped.
+  GitHub calls such a run a success, and it is no answer: the list of unstable tests,
+  the seconds of the specs, a later run's comparison and what we ask before a release
+  pass over it. A night that was cancelled, or in which a part gave no answer (it ran
+  out of time, or GitHub gave it no machine or lost it), has not ended, and the next
+  one asks. A package pushed alone meets the contracts and the viewers' specs on
+  Sunday or with the web app's next push; our own gate has asked them before it was
+  pushed. Sunday's night runs in any case: what changes without a commit is GitHub's
+  machines and the newest `cellucid` on PyPI.
+- **A night holds 20 machines at most, two of them Macs** (each job's
+  `max-parallel`). GitHub gives 60 at once, the next free one to the part asked for
+  first, and a night asks for a part only when another has ended, so a push waits for
+  some of its machines: the web app's ends about four minutes later beside a night, one
+  of all three repositories, which asks for five Macs and finds three, about seven.
+  Where no push was answered the night asks what a push asks too, and holds 22, three of
+  them Macs. Either is planned to end within 90 minutes of its first part's start
+  (`scripts/lib/night.mjs`).
+  `tests/browser-listings-contract.test.mjs` plans it by the seconds of the specs
+  and names the job that holds it up, before a night is late; a night that took
+  longer says so in its own summary. A push of cellucid-python or of cellucid-r
+  asks for one Mac each.
+- **A run by hand** (**Actions → Web app tests → Run workflow**) asks what a night asks,
+  or `everything`, as Sunday's; its title says which. Only everything counts for the
+  deployment, as a push does.
+- **Sunday's night runs the whole matrix** on the same machines, which takes about
+  seven hours. A test that fails there on macOS or Windows, and that no push and no
+  other night asks there, is named apart in its summary: its spec gets a row in
+  `scripts/lib/system-specs.mjs`, or its cause a mend.
+- **A run tests one state of the siblings.** The first job (`siblings`) reads
+  each sibling's `main` once, and every checkout of a sibling takes that commit,
+  whenever its part begins.
+- **The sets** of macOS and Windows are `scripts/lib/system-specs.mjs`: what the
+  system decides, group by group, with the specs whose answer depends on it.
+  `mac` and `windows` are what a push asks there, `mac-night` and
+  `windows-night` what the nightly asks beside it (`CELLUCID_BROWSER_SET` names
+  one, or several of whole files, as `mac+mac-night` or `smoke+mac-night`). A new spec that touches what a system decides fails
+  `tests/system-specs-contract.test.mjs` until it is placed: `tests/README.md`,
+  "Adding one".
+- WebKit does not run on Windows (Playwright's Windows WebKit is the WinCairo
+  port, not Safari).
+- **The last job** (`unstable-tests`) says in the run's summary which tests were
+  unstable or red in all its parts ({ref}`second-tries`), which parts are not
+  green and at which step they ended, and how long the run took and waited for
+  machines (`scripts/report-run.mjs`). Beside the run before (the night before,
+  the Sunday before, or the push before) it says what of this is new, and whether
+  the machines changed: GitHub gives them another image or Node most weeks, by
+  itself. It makes no run red.
+- **A test that failed on macOS or Windows and passed on Linux** is named there
+  apart. Mend its cause, then teach it to what stands in for that system here
+  (`scripts/other-system-preload.cjs`, `tests/browser/helpers/mac-webkit.mjs`),
+  so that the next one is seen before a push. A browser spec that neither a push
+  nor a night runs on that system goes into its group. What each system does its own
+  way, what stands in for it, and what nothing stands in for and why, is one page's
+  three tables: {ref}`a Mac's WebKit <testing-mac-webkit>`, {ref}`Windows
+  <testing-windows>` and {ref}`the packages <testing-packages-on-github>`.
+- `viewers` runs the specs that need the real packages or a published sample,
+  the packages installed from their checkouts
+  ({ref}`sibling-repositories-and-environment-variables`). Which specs those are
+  is a rule too (`CELLUCID_BROWSER_SET=packages`, `scripts/lib/package-specs.mjs`), and
+  once the released package beside this page ({ref}`released-package-beside-page`).
+
+`tests/browser-workflow-sharding-contract.test.mjs` holds the table to the
+workflow; what each part took, and why the tiers are cut there, is in the
+decision record ({doc}`38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`).
+
+(released-package-beside-page)=
+#### The package people have, beside this page
+
+The site goes live by itself, while a person keeps the `cellucid` they
+installed. So the `viewers` job also asks whether the page works beside the
+newest release on PyPI (Chromium on Linux, about a minute):
+
+```bash
+node scripts/check-released-package.mjs   # CELLUCID_PYTHON names the Python to make the environment with
+```
+
+1. **The number.** Where the page speaks another viewer protocol than the
+   release, it is not for that release and waits for the next one
+   ({ref}`web-app-goes-live`): the check says so and passes.
+2. **The actions.** Every action of the release's catalog is in the page's and
+   takes every value it took. A new action, and one that takes more, are fine.
+3. **The walk** (`scripts/check-released-package.py`). With the release in an
+   environment of its own, a script's viewer and `cellucid mcp --headless` each
+   open a dataset, compute, run an analysis and save a figure; the script also
+   pushes a column and takes the session back into its AnnData.
+
+A failure (status 1) says what the release asks and the page refuses. Keep it,
+or change it on purpose and raise the number of the viewer protocol
+({ref}`viewer-protocol-number`): the page then goes live with the next release.
+Status 2 means that PyPI, the installation or the browser was not there; it
+fails the job too, and says nothing of the page. An answer that changed is no
+failure by itself: the package hands an action's answer on as the page gave it.
+
+Each browser job runs one part of the suite through
+`scripts/run-browser-shard-bounded.mjs` (`--shard=k/n`). A test belongs to the
+spec file whose top-level suite holds it, not to the file its `test()` call is
+written in (the control walk's six files declare theirs through
+`helpers/control-walk.mjs`), and before each batch runs the runner lists exactly
+what it will pass to Playwright and refuses a selection other than the plan.
+
+**The parts are even in time.** The runner deals the spec files out by the
+seconds each one takes in that engine on that system
+(`scripts/browser-spec-seconds.json`): the longest first, each into the part
+that is shortest so far (`scripts/lib/browser-parts.mjs`). The specs that need the
+real packages have seconds of their own for the `viewers` job, since without them
+most of their tests skip. A file that was never
+measured weighs the median, so a new spec needs no entry. No part gets more than
+its machine's browser processes hold.
+
+- **To refresh the seconds**, when a part takes much longer than the others:
+  `python3 scripts/measure-browser-specs.py`. Every run records how long its
+  spec files took; the script writes each file's median over the nights
+  of a week, as many runs by hand and the newest five pushes, of those that ran as
+  many tests of it as the newest did. Old seconds make the parts uneven and a night
+  longer than it is planned, and lose no test.
+- **To choose how many parts:** `npm run test:browser:bounded -- --plan
+  --project=firefox --shard=1/17` prints the minutes of every part of 17;
+  `RUNNER_OS=Windows` in the environment plans for Windows.
+- **What a contract holds:** `tests/browser-listings-contract.test.mjs` fails when
+  the workflow runs too few parts to hold every spec, or so many that one is
+  empty, or when the longest is planned at more than half of its
+  `--global-timeout`, since one hosted machine is half as fast as the next. It
+  says how many parts would do. So a suite that grows says so in `npm test`,
+  long before a part on GitHub runs out of time.
 
 **A hang in CI is named.** Every browser run in the workflow passes Playwright's
 `--global-timeout`, 5 minutes under its step's `timeout-minutes`: the test that
@@ -169,17 +340,96 @@ time for are listed as not run. A job's own bound is the sum of its steps'
 limits, with 5 minutes for the steps that have none, because a job stopped there
 is cancelled and uploads nothing (`browser-workflow-sharding-contract`).
 
+(second-tries)=
+### A test that fails on a hosted machine runs again
+
+In CI a red part means that something is broken, so a test that fails there
+runs again alone before it makes its part red. The workflow asks for it with
+`CELLUCID_SECOND_TRIES=1`; nothing guesses it from `CI`. In a local run and in
+the gate it is unset, and the first failure is red, because there it can be
+looked into at once.
+
+- **A browser test** runs up to two more times, each time in a Playwright, a web
+  server and a browser of its own (`scripts/lib/browser-runs.mjs`, behind
+  `npm run test:browser`, `test:browser:smoke` and `test:browser:bounded`).
+  Whatever failed it the first time counts the same: an assertion, a hang, a
+  browser that ended, Playwright itself gone. A serial group runs again whole,
+  and a test that never had its turn because a `beforeAll` failed gets it.
+  Playwright's own `retries` stays 0: its second try may share the browser of
+  the tests before it, and always shares the server.
+- **A web server that ends** fails every test after it, which says nothing of
+  those tests. They run again together, once, on a new server, and only one that
+  fails there too runs alone. The server's end is named as the run's own, with
+  the first test it failed. A run whose server ends three times is red.
+- **A contract test's file** runs once more, after the others and with none
+  beside it (`scripts/run-web-tests.mjs`).
+- **Red** is what failed and passed in none of its runs; a run in which the test
+  skips itself is no pass. Once three are red so, the part is red whatever
+  the others do, and the rest are not tried again. All tries come out of the
+  part's `--global-timeout`; a test it leaves no time for is red, and the part
+  says that this is why.
+- **Unstable** is what failed and then passed. Its part stays green. The job's
+  summary names it with its first error, a warning marks its line, its trace and
+  screenshot are kept as a red one's are, and the run's last job joins all parts
+  into one table (`scripts/report-second-tries.mjs`; each run's record is in
+  `test-results/second-tries/`).
+
+**The unstable tests are worked off, not only listed.** Such a failure is often
+a defect of the app that only a slow moment shows. Before the next push, read
+
+```bash
+python3 scripts/list-unstable-tests.py            # the newest 20 runs; --runs 50, --json
+```
+
+(Python and a signed-in `gh`, reading only): each unstable test of the newest
+runs, and of the nights of a week, for what a push is not asked on macOS and
+Windows, the one seen last first, with its engines and systems, how often in how
+many runs, its first error and a link to its job.
+
+**Those to treat as red come first**, told for each engine and system apart. A
+test that was red in the newest run its file ran in is one: until it is mended,
+the next push meets it again and spends a run on what is known. So is a test
+that failed first in at least 3 of the last 5 runs of its file: one that needs
+the test before it fails in every batch and passes alone in every run, so it
+would be unstable for ever, and no part would say it is broken. Mend such a test
+before the next push.
+
+**Those near their limit come last**, for each engine and system apart: a test that
+passed at once, and in the newest run of its file took more than two thirds of the
+time it has. Nothing is wrong yet, but a hosted machine may be half as fast as the
+next. Make such a test shorter (fewer or smaller frames, a second test for half of
+what it holds), never its limit longer. It holds no push.
+
+Show the failure again with `npm run test:browser:repeat` or a slowed page
+({ref}`browser-spec-stability`), then mend the test or the app at its cause. Why
+it is so: {doc}`38_decisions_testing_and_hosted_runners/02_waiting_and_fixed_device`.
+
 (contract-test-rules)=
 ### Contract tests that hold on every operating system and runner
 
 The contract suite runs on three operating systems and on runners of very
-different speed. A contract test follows these rules; the
+different speed. A contract test follows these rules, of which
+`cellucid/tests/README.md` ("A test that never stumbles") is the short list; the
 failure behind each is in
 {ref}`the record <testing-decisions-contract-suite>`.
 
 - **A file path from a module URL** is
   `fileURLToPath(new URL('…', import.meta.url))`, never `.pathname`: on
   Windows that is `/D:/a/…`, which Node opens as `D:\D:\a\…`.
+  `tests/other-systems-contract.test.mjs` refuses it, also by the name a module
+  gave such an address and in the module that imports that name. A path handed to
+  `import()` goes through `pathToFileURL()`: its drive is no protocol.
+- **A file's name in a list, a key or a message** is
+  `relativePath(folder, file)` (`scripts/lib/relative-path.mjs`), '/'-separated
+  on every system, and is compared with a name written the same way, never
+  with `path.join('a', 'b')`. `tests/other-systems-contract.test.mjs` refuses
+  `path.relative()` anywhere else, with the other forms only some systems
+  take, and a tracked file a checkout elsewhere could not hold.
+- **A child process** a test waits for is started with `runChild`
+  (`tests/helpers/sync-child.mjs`), which refuses a command line longer than
+  Windows takes: a long script goes in on its standard input. It holds the
+  file's thread and has half the stall bound, so a child that takes a minute
+  of one processor (`type-check-contract`) is started without holding it.
 - **Every `.js` of the repository is an ES module** (`package.json` declares
   `"type": "module"`), the token validators in `scripts/` included.
 - **A test tells a refusal apart by its `code`**, never by the words of its
@@ -217,9 +467,11 @@ failure behind each is in
     the read that settles it, past the product's own delay), then asserts.
 - **A test waits for the work, not for a number of turns of the event loop.**
   Crypto, zlib and file work run on other threads, so no count of `setImmediate`
-  turns is enough for them. A fake schedule hands the write's own promise back
-  (`manualSchedule` in `tests/helpers/memory-history-database.mjs`); a test with
-  mocked timers ticks them once the code has set the timer it means to end.
+  turns is enough for them (`fixed-waits-contract` finds a loop that gives up
+  after so many, whether it takes its turn itself or by a function of its
+  file). A fake schedule hands the write's own promise back (`manualSchedule` in
+  `tests/helpers/memory-history-database.mjs`); a test with mocked timers ticks
+  them once the code has set the timer it means to end.
   Virtual time (`tests/helpers/virtual-time.mjs`) counts zlib's thread-pool
   work, so its clock does not move while a chunk is still inflating.
 - **A link the test gives a reader is priced as the test means it**, the
@@ -299,18 +551,33 @@ failure behind each is in
   terminal's Ctrl-C or a canceled job's SIGTERM: whoever started it forwards
   them.
 
-Two runs find a test that breaks these rules before CI does:
+Three runs find a test that breaks these rules before CI does:
 
-- **Slow delivery and coarse timers.**
+- **As another system.** `npm run test:elsewhere -- windows` and
+  `npm run test:elsewhere -- macos` run the contract suite (or the files named)
+  on Linux with that system standing before the repository's modules
+  (`scripts/other-system-preload.cjs`). Windows: `D:\…` paths and their
+  rules, the temporary folder on another drive, the names and command lines it
+  refuses, no user id and no process group. macOS: the temporary folder behind a
+  link, with a space and a letter beyond ASCII in its name, a folder read in no
+  order, another time zone, Czech, which writes 1,5 for 1.5 and has "ch" after
+  "h", and no sibling repository beside the checkout, as on the Macs of a push.
+  Both: two processors, no Python or R of ours, no `/proc`, and names that differ
+  only by their case. What only a real one shows is in that file's header.
+
+- **Slow delivery, coarse timers and slow threads.**
   `NODE_OPTIONS="--import ./scripts/slow-delivery-preload.mjs" npm test`:
   every port and channel message arrives up to 25 ms late, never before one
   that reached the thread before it on any port, and every timer runs on a
   16 ms tick, in order. A worker's end stays the
   platform's: every message its ports still hold, its standard output
-  included, is handed over before its `exit`. A file that sends tens of
+  included, is handed over before its `exit`. What another thread does (a hash,
+  a file read or written) is heard 3 ms late (`SLOW_THREAD_MS`), so a test that
+  counts turns meanwhile, or takes for granted which of two such ends first,
+  fails. A file that sends tens of
   thousands of messages one after another (`computed-store-contract`,
   `compute-methods-contract`, `compute-kernel-examples`,
-  `numerics-held-memory-contract`) takes longer
+  `numerics-held-memory-contract`, `numerics-programs-sweep`) takes longer
   than the runner's stall bound under the full delay: run it again with
   `SLOW_DELIVERY_MS=2 SLOW_TIMER_TICK_MS=2`.
 - **A slow clock.** Run the suite with every measured interval made longer:
@@ -357,7 +624,7 @@ specs run with the application served either way, the same files:
 ```bash
 CELLUCID_BROWSER_TEST_ISOLATED=1 npm run test:browser -- --project=chromium   # under the headers
 CELLUCID_BROWSER_TEST_ISOLATED=0 npm run test:browser -- --project=chromium   # without them
-npm run test:browser:smoke:other                                              # the smoke specs, the way a plain run is not served
+npm run test:browser:smoke:other                                              # the smoke specs, the way a plain run is not served (`--served-the-other-way` of the bounded runner)
 ```
 
 - A run that says nothing is served as one constant decides
@@ -365,8 +632,8 @@ npm run test:browser:smoke:other                                              # 
   the config and the specs alike (`tests/browser/helpers/origins.mjs`
   `RUN_ISOLATED`). The full suite is the gate in that way; the smoke specs
   are run the other way before a change is called done, and in CI by the
-  job `smoke-served-the-other-way` of `.github/workflows/test.yml` (every
-  engine on Linux), beside the `browsers` job that runs every spec.
+  job `smoke` of `.github/workflows/test.yml` (every engine on Linux), beside
+  the `browsers` job that runs every spec.
 - The test server (`scripts/serve-browser-tests.mjs`) then adds the three
   headers to every answer of the application port: a file, a part of one, a
   `HEAD`, an error. Never to a page the web asset inventory names in
@@ -406,13 +673,13 @@ elsewhere):
 | `CELLUCID_DATASETS_ROOT` | `../cellucid-datasets` | `tests/session-preset-control-inventory-contract.test.mjs`: the starting views the sample catalog advertises (`anndata/datasets.json`), read the way the viewer reads them, held to the control inventory, `tests/state-record-added-keys.test.mjs`, and the validation tests that read a dataset folder as the app reads it (`tests/helpers/dataset-folder.mjs`: the folders a test may read are `DATASET_FOLDERS`, which the Node job's sparse checkout holds, compared by `tests/ci-sibling-checkouts-contract.test.mjs`) | skipped when the sibling, or the folder, is not checked out (through `skipAbsentSibling`), a failure under `CELLUCID_REQUIRE_SIBLINGS=1`; a directory named by the variable that is not a `cellucid-datasets` checkout fails |
 | `CELLUCID_LIBRARY_ROOT` | `../cellucid-library` | `scripts/check-map-names.mjs`: a file of the library that a map names is looked for there | a name found in no repository is let through, for it may be a file of the library |
 | `CELLUCID_PYTHON_DOCS` | `../cellucid-python/docs` | `pythonDocsRoot()` (`scripts/shared-files.mjs`), which `tests/info-tips-contract.test.mjs` (every info tip's link resolves to a heading of these docs), `tests/citation-contract.test.mjs`, `tests/analysis-options-schema-contract.test.mjs`, `tests/action-reference-contract.test.mjs`, `tests/keyboard-shortcut-table-contract.test.mjs`, `tests/category-palette-color-vision-contract.test.mjs`, `tests/seo-head-contract.test.mjs`, `tests/shared-files-contract.test.mjs` and the generators of the action and shortcut reference pages call | the documentation checks skip, saying so; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
-| `CELLUCID_PYTHON` | none | the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`) through `viewerInterpreter()` (`tests/browser/helpers/viewer-interpreters.mjs`): an interpreter with cellucid's dependencies (JupyterLab and anywidget too for `notebook-widget-jupyterlab`); the package itself comes from `CELLUCID_PYTHON_ROOT`, never an installed copy. `tests/anndata-round-trip-cross-language.test.mjs` uses it, or the workspace's environment, or `python3`, if it has anndata, mudata and zarr | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
+| `CELLUCID_PYTHON` | none | the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`) through `viewerInterpreter()` (`tests/browser/helpers/viewer-interpreters.mjs`): an interpreter with `cellucid`'s dependencies (JupyterLab and anywidget too for `notebook-widget-jupyterlab`); the package itself comes from `CELLUCID_PYTHON_ROOT`, never an installed copy. `tests/anndata-round-trip-cross-language.test.mjs` uses it, or the workspace's environment, or `python3`, if it has anndata, mudata and zarr | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
 | `CELLUCID_RSCRIPT` | none | `tests/browser/r-viewer-channel.spec.mjs` and `tests/browser/r-viewer-history.spec.mjs`, through `viewerInterpreter()`: an `Rscript` whose library has the package (installed from the checkout in CI) and its dependencies | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
 | `CELLUCID_REQUIRE_VIEWERS` | unset | `tests/browser/helpers/viewer-interpreters.mjs` and `tests/helpers/anndata-copy-python.mjs`: `1` makes an interpreter that is not named, or a Python that cannot run the copy checks, a failure where it would be a skip | — (only the CI job `viewers` sets it) |
 | `CELLUCID_R` | none | `tests/browser/notebook-widget-jupyterlab.spec.mjs`, R part: an R with IRkernel, cellucid-r's dependencies and pkgload | that test skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1`, through `viewerInterpreter()` (the `viewers` job names the `R` it installed) |
 
-In CI the Node job names no place: it checks out, beside this one and at their
-default branch, only the files of each sibling its contracts read
+In CI the Node job names no place: it checks out, beside this one and as their
+`main` was when the run began (the job `siblings`), only the files of each sibling its contracts read
 (`.github/workflows/test.yml`, sparse: the two widget copies; both packages'
 copies of every shared file; this site's Markdown pages; the sample
 catalog `anndata/datasets.json` with its starting views; and the annotation
@@ -446,10 +713,14 @@ then R) it keeps apt to the distribution's own sources (`/etc/apt/sources.list`
 and `sources.list.d/ubuntu.sources`), as every Linux job that runs apt does:
 the engine-library script, setup-r and pak run `apt-get update`, which fails
 when any source fails, and the runner image carries third-party sources
-nothing here installs from. It runs in four parts side by side, `1/2`, `2/2`,
-`files` and `suo`, each with the same setup and a budget of its own. The two
-halves run those seven specs, the R half of `notebook-widget-jupyterlab` included, every spec
-that opens a sample of the datasets' catalog but Suo at full size: the three
+nothing here installs from. It runs three kinds of tests in parts, `specs` in sixths
+and the others in thirds, each a machine with the same setup and a budget of its own: `specs`, `files`
+and `suo`; a push leaves `suo` out. The
+`specs` run the set `packages`: every spec that asks for one of the interpreters,
+itself or through a module it imports, and every spec that opens a sample of the
+datasets' catalog, without the tests on Suo at full size
+(`scripts/lib/package-specs.mjs`). Among them are those seven, the R half of
+`notebook-widget-jupyterlab` included, the three
 Compute workflow walks (`compute-workflow-counts`, whose
 last part reads its copy with scanpy and applies its session with both
 packages, `compute-workflow-trajectory` and `compute-workflow-embeddings`),
@@ -461,9 +732,9 @@ Pancreas part reads its copy with scanpy, `scripts/check-scanpy-reads-copy.py`),
 scanpy, `check-scanpy-reads-copy.py --scrublet`), `compute-long-day`,
 `obsm-column-fields`, `anndata-in-place`, `compute-gestures`,
 `analysis-signature-run` and `compute-quality` (lane B's methods on He, PBMC
-and Pancreas). The part `files` runs the contract tests that read the web app's
+and Pancreas). The parts `files` run the contract tests that read the web app's
 files with Python and R, and the round-trip matrix's cases across the three
-repositories (below), and no browser. The part `suo` runs the tests that open Suo at full size (560,646
+repositories (below; a third of them each, `CELLUCID_ROUND_TRIP_PART`), and no browser. The parts `suo` run the tests that open Suo at full size (560,646
 cells; a walk of the gestures, doublets of every sample and a save of the whole
 compute for many minutes on a runner's few cores): those of `compute-scale`,
 `compute-never-blocking`, `compute-clustering-suo`, `compute-workflow-refine`
@@ -471,8 +742,8 @@ compute for many minutes on a runner's few cores): those of `compute-scale`,
 plots and both packages' applies) and `analysis-picture`'s pictures of Suo. Each
 such test carries the tag `@suo` (`scripts/test-suites.mjs` `SUO_TAG`), and
 Suo's opener (`tests/browser/helpers/suo-sample.mjs`) fails a test that opens
-Suo without it. The three browser parts run the same spec files, one browser run
-each: `suo` with `--grep @suo`, the halves with `--grep-invert @suo` and
+Suo without it. The browser parts run the same spec files, one browser run
+each: `suo` with `--grep @suo`, `specs` with `--grep-invert @suo`, and
 Playwright's `--shard`, so every test runs in exactly one part
 (`browser-workflow-sharding-contract` reads the workflow as YAML and holds it).
 A spec of any of them opens its sample
@@ -480,8 +751,8 @@ through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
 are required. That failure comes as each test that opens the sample starts,
 never while the specs are listed (a listing loads every spec and runs none); a
-skip is decided as the file loads, so a skipped test weighs nothing in
-Playwright's sharding. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and
+skip is decided as the file loads, so a skipped test weighs nothing where
+Playwright shares the tests out (`--shard`, this job's parts). This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and
 checks the sample catalog of cellucid-datasets (`anndata/`) out whole: the
 picker lists the catalog as one unit, and one entry it cannot read leaves it
 with no dataset at all. `browser-workflow-sharding-contract` finds the specs that
@@ -523,7 +794,9 @@ are compared, byte for byte, and nobody updates a number.
 - **A file the three repositories share has its home in the web repository.**
   `scripts/shared-files.mjs` lists each one, the script that makes it when one
   does, and each copy's place: the action catalog, `mcp-tools.json`, the
-  history model, the input formats, the viewer protocol, the category colors,
+  history model, the input formats, the viewer protocol, the ports that browsers
+  refuse (`browser-refused-ports.json`, with what a package's server says of one
+  that a person chose), the category colors,
   the data-mapping, subsampling, latent-outlier and cell-totals conformance fixtures, the
   `gene-sets.gmt`, `obs-columns.csv`, `find-tools.json` and the three golden
   history files (all in `tests/fixtures/`, hyphenated there and underscored in
@@ -595,9 +868,10 @@ screenshot's record.
 A spec that pauses a fixed time for work it cannot see (a redraw, a read, a
 notification, a toggle event) passes where that work is quick and fails where
 it is not: a hosted runner draws a frame of software GL in a second, macOS
-Firefox in seconds. The browser suite keeps `retries: 0`, because a retry
-would hide exactly these failures. A spec follows these rules; the failure
-behind each is in {ref}`the record <testing-decisions-waits>`.
+Firefox in seconds. A second try ({ref}`second-tries`) keeps such a failure from
+stopping a push, and lists it; it does not mend it. A spec follows these rules, of
+which `cellucid/tests/README.md` ("A test that never stumbles") is the short list;
+the failure behind each is in {ref}`the record <testing-decisions-waits>`.
 
 - **Wait for the product's own state.** A locator's state
   (`toBeVisible`, `toHaveText`, `toHaveAttribute`), `expect.poll` on what the
@@ -624,7 +898,15 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   whose expiry fails the test. `PENDING_RACE_FIXES` is empty and only ever
   removed from: a sleep is never added to it, and its `todo` test reports it
   whenever it is not empty. A timer of no delay (a turn of
-  the event loop) and a timer that rejects are not fixed waits.
+  the event loop) and, in a browser spec or a helper, a timer that rejects are
+  not fixed waits.
+- **No contract test has a time limit of its own.** A `timeout` in the options
+  of a test, a suite or a hook of `node:test`, and a timer that fails the
+  promise it stands in, are refused by the same contract
+  (`tests/helpers/test-limits.mjs`). Such a limit says how fast the machine must be, and
+  what it is meant for, a promise nobody settles, is found without it: the
+  runner stops a file that finishes no test for five minutes and names the last
+  one it finished (`scripts/test-stall.mjs`).
 - **A contract test waits for the state it names**: the event or the promise
   the code gives (a handler that signals it began, a writer's hand-over), the
   state it changes asked again (`tests/helpers/until.mjs`, whose 1 ms poll sets
@@ -658,6 +940,68 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   holds the time a spec gives an assertion or a wait: the suite's own is a
   minute for an assertion and the test's timeout for everything else, and a
   spec that gives one less says how fast the machine must be.
+- **A step waits to see what the last one began.** A press comes back once its
+  event was dispatched; the dialog it opens stands later, and its text, its
+  count and `toBeEnabled()` hold while it is still closed. After what opens a
+  dialog, a menu or a tip a spec waits for it with `toBeVisible()`, and after
+  Escape for it to be gone before the next press.
+  `tests/unseen-steps-contract.test.mjs` (`npm test`) reads the specs' syntax
+  and refuses an Escape with no such sight before it; a locator, or where it
+  stands (`boundingBox()`), read once right after a press or a new window size;
+  an `if` on such a read; the Undo key right after a choice, whose step is not
+  recorded yet (`whenRecorded`); a page loaded again right after a press, before
+  what it changed is kept (`whenHistoryKept`); an event waited for after the
+  press that brings it; and an assertion of a locator without `await`. It names what to write
+  instead, and has no list of exceptions.
+- **A later visit reads what was kept once it is kept.** A read never waits for
+  its write, so a browser with slow storage may not have begun to keep a part
+  when the read has ended: `readsKept(page, host)`
+  (`tests/browser/helpers/versioned-host.mjs`) waits until every byte the host
+  sent of its files is listed as kept, and no journal of them is written.
+- **Every test waits for a busy disk.** When the browser's storage gives no
+  answer for five seconds, as a stalled disk does while a first visit's
+  databases are made, the page goes on without it: it refuses a state saved or
+  opened by name and a Pull, holds a converted file in memory, and says over its
+  controls that the history is not kept. So the specs' device holds that wait at
+  ten minutes (`tests/browser/helpers/device.mjs`). It holds the app's page
+  and every document of the tests' own at the app's origin, a harness or a blank
+  page; a page that runs a bundle is not held. A test about a silent storage
+  silences it (`tests/browser/helpers/origin-storage.mjs` `silenceDatabases`,
+  `silenceResultsFolder`) and has the app's own wait. A held wait lasts as long
+  as the disk stands, so a test that reads a file again, whose subject is not
+  where it is kept, takes either place: it says `storageAnswerMs: 'measured'`
+  and asks the page (`keptAs`, there too).
+- **What fails while a test closes never hides why it ended.** A spec closes a
+  page or a context it opened with `closePageWithApplicationRetirement` or
+  `closeContextWithApplicationRetirement` (`tests/browser/helpers/test.mjs`),
+  often in a `finally`, where an error thrown takes the place of the one that
+  ended the test. Neither throws: what failed is noted, a test that passed fails
+  on it, and one that failed names it beside its own error.
+- **A session is read back once it is whole.** Its restore is no action, so
+  neither `whenActionsDone` nor a page at rest waits for it, and it puts the
+  parts back one after another (a coloring before a filter, a result before the
+  view it colors): a spec that opens a session file, or goes on with Continue,
+  waits with `whenSessionWhole` (`tests/browser/helpers/session-buttons.mjs`)
+  before it reads what the session holds.
+- **A picture whose pixels a spec reads is taken without the notices**
+  (`screenshot(WITHOUT_NOTICES)`, `tests/browser/helpers/what-pages-said.mjs`):
+  they stand over the plot, and one can come at any time. The contract of the
+  next point refuses one taken with them, unless it goes to a file or to the
+  report, for a person.
+- **A spec that counts the notices on screen begins with none** (`clearNotices`,
+  `tests/browser/helpers/what-pages-said.mjs`, once the page is at rest): the
+  cards of the opening stand for some seconds after it, a phone has room for two,
+  and one that made room stays counted under "Show 1 earlier message". Beside a
+  dialog or a large view they are folded into that line and do not go by
+  themselves, a dialog's Tab order has their buttons (`tabWalk` clears them
+  first), and a card over the plot takes the click meant for the pane under it.
+  `tests/uncleared-notices-contract.test.mjs` (`npm test`) refuses a locator of
+  every card, of the newest, or of that line in a test that has not cleared them
+  before, also where it stands in a helper; one that names its card by its words
+  needs no clearing. That something was never said is asked of the record
+  (`notificationsShown`), not of the screen: `toHaveCount(0)` asks until it
+  holds, so it passes once a card that did say it has left. So is a notice that
+  the next one takes the place of, which may stand on the screen for one frame.
 - **No spec reaches the network.** `tests/browser/helpers/outside-requests.mjs`
   watches every context of every spec: a response that names a server address
   outside this machine fails the test, naming it (a route's answer names none).
@@ -673,8 +1017,13 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   read, the history of the dataset shown begun (also for a dataset opened later,
   from the picker or by an agent), the frame loop settled (the opening's
   frame-cost measurement
-  included; a scene drawing for a highlight's pulse alone is at rest too) and
-  every view on its final geometry. A spec that sets the camera or the GPU
+  included; a scene that draws only for a motion without an end, a highlight's
+  pulse, drifting smoke, a vector field's particles or a backdrop's, is at rest
+  too: `getFrameScheduleState().animationNeverEnds`) and
+  every view on its final geometry, none in the middle of a change (a graph of
+  groups or neighbor edges still read, a smoke cloud still built:
+  `_cellucidViewsSteady()`). `tests/browser-page-at-rest-contract.test.mjs` holds the helper to
+  each of these. A spec that sets the camera or the GPU
   waits for it first. What that work is:
   - The cell info card asks for a large pane's lookup tree once the page is
     idle, so "no tree before the first hover" holds only while the card is
@@ -735,6 +1084,13 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
 - **A synchronous child process is bounded.** A browser spec or helper starts
   one only through `tests/helpers/sync-child.mjs` `runChild`: a synchronous
   child holds Playwright's worker, whose test timeout then cannot stop it.
+- **A server a spec started is ended by one helper**
+  (`tests/browser/helpers/viewer-interpreters.mjs` `endInterpreter`): it asks
+  the process to end, ends it where it does not, says so with what the process
+  wrote last, and returns whether it ended by itself, which a spec about
+  Cellucid's own server asserts. A process that a signal ended has no
+  `exitCode`, and one that has already ended sends no `exit` any more: a spec
+  that waits for either waits until its time is over.
 - **A selection gesture is made once, when the page can take it.** A press on
   the plot is read by the tool in use against the frame on screen; the tool's
   mode is switched by an action, and a pick is of the frame that was drawn.
@@ -750,7 +1106,13 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   `tests/browser/helpers/split-clicks.mjs` watches every context of every test
   for a trusted mouse press and release at one point whose pressed element is
   no longer under it, and fails the test naming both elements
-  (`split-clicks.spec.mjs`). The cure is the spec's: click once the page has
+  (`split-clicks.spec.mjs`). What an animation moves is waited for by every
+  press of a locator (`tests/browser/helpers/standing-presses.mjs`): an
+  expanded view that grows as it opens, the sidebar, a panel taken out, a card
+  that comes in. Playwright takes a control for still after two frames at one
+  place, which a busy computer shows in the middle of a slide. A spec that goes
+  to a place with the mouse itself waits by `stands` before it reads the place.
+  Any other move is the spec's to wait for: click once the page has
   stopped moving (`waitForPageAtRest`). `openSessionSection` (`panels.mjs`),
   which opens a header under the Session panel's Dataset box whatever a spec
   is about, waits for the interface to be built (`window._cellucidUi`),
@@ -782,17 +1144,16 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   failure screen instead of starting the code without it.
   `style-gate.spec.mjs` holds the stylesheet, and one it imports, for 2.5 s
   in every engine; `tests/startup-code-graph-contract.test.mjs` holds the
-  gate's place in the page. `dismissWelcome` waits for the state the product
-  keeps (`#welcome-modal[open]`: the start window is a `<dialog>`, never
-  displayed until opened, styled or not), and on a page whose address names its
-  data, which has no start window, for the code to have started.
+  gate's place in the page. A spec that has gone to a page waits for its code to
+  have started (`expectStarted`, `tests/browser/helpers/start.mjs`).
 - **Offline only through `goOffline`.** A page still loading something of its
   own when the connection goes reports that failure too (the analysis tools
-  it imports as it starts, a read of the opening still under way).
+  and Compute's engine, which it imports behind its first view, a read of the
+  opening still under way).
   `tests/browser/helpers/offline.mjs`
-  waits on every page of the context for the page to be at rest and for
-  `window._comparisonModule`, which the page sets in the continuation of that
-  import, then takes the context offline;
+  waits on every page of the context for the page to be at rest and for all
+  of that code to be in (`whenStartupCodeLoaded`: the page then carries
+  `data-code-arrived`), then takes the context offline;
   `tests/browser-spec-offline-contract.test.mjs` allows `setOffline(true)`
   nowhere else. `goOnline` brings it back where a spec waits for what the
   app does by itself then: Playwright's Firefox fires no `online` event in a
@@ -865,7 +1226,7 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   slows a page's own thread, not its workers or the GPU.
 - **Repeat before pushing.** `npm run test:browser:repeat` runs specs many
   times in each engine, Chromium, Firefox and WebKit one after another, with
-  one worker and no retries as CI runs them, in browser processes no
+  one worker and no second tries, in browser processes no
   longer-lived than CI's (six files and forty tests, the bounded runner's
   limits), and fails on any single failed
   run, printing each engine's passed and failed runs and the tests that
@@ -875,7 +1236,7 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   npm run test:browser:repeat                     # changed specs, 5 times, every engine
   npm run test:browser:repeat -- tests/browser/cell-info.spec.mjs --repeat=10
   npm run test:browser:repeat -- --project=webkit --grep="hover"
-  xvfb-run --auto-servernum -- npm run test:browser:repeat -- --project=firefox --headed   # Linux Firefox, as CI runs it
+  xvfb-run --auto-servernum --server-args='-screen 0 1024x768x24' -- npm run test:browser:repeat -- --project=firefox --headed   # Linux Firefox, as CI runs it
   ```
 
   Without paths it takes the specs changed relative to `origin/main`
@@ -989,6 +1350,19 @@ context, on the disk: a Chromium test context is off the record, and its
 origin-private file system loses its files after ten minutes in which nothing
 uses it. Every spec that stands a folder of this computer in that file system
 asks for it ({doc}`38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`).
+The profile lies in the run's scratch folder under a short name
+(`helpers/browser-profile.mjs`): Windows opens no path of 260 characters, and
+Chromium files what a page caches 133 below its profile. In Chromium such a
+test fails on every system when a file of its profile would have a longer path
+on a hosted Windows machine.
+
+That Chromium has no HTTP cache (`cacheNothing`). Every answer of the test
+server is `no-store`, and Chromium files each on the disk before it throws it
+away, 1,800 for a page that runs its sources; on a slow disk a worker started
+just after another waited for them
+({ref}`the decision <testing-lasting-window-no-http-cache>`). A test fails when
+its profile holds a file of one. What the page itself stores is on the disk and
+waits for it, as for a person.
 
 WebKit only: a spec of `persistentStorage` runs with one worker. WebKit
 keeps a persistent context's origin storage outside its profile folder
@@ -1036,11 +1410,12 @@ safe with it.
 | The GPU's time for a frame (`rendering/full-detail-frame-cost.js`) | Level of detail and culling by itself | Held: `gpu` (a simulated timer) | held |
 | The page's share of the same frame, from its start to its last command (`rendering/full-detail-frame-cost.js`) | The same choice | Held: `framePageMs` (0) | held |
 | What frames held the main thread, how late the page's frames ran behind the GPU, and the display interval (`rendering/ambient-frame-pacing.js`) | Which ambient frames (pulse, smoke, velocity particles, backdrop motion) are held back | Measured | specs wait for what was drawn (an overlay draw, the page at rest), never for a frame count |
-| The GPU's time for a level of a backdrop's sky (`rendering/backdrops/backdrop-look-renderer.js`) | How far the sky is refined (its faces' resolution) | Measured | not verified for every spec (a slow GPU refines the sky less; the record's Known limits say what a spec may assert) |
+| The GPU's time for a level of a backdrop's sky (`rendering/backdrops/backdrop-look-renderer.js`) | How far the screen's sky is refined (its faces' resolution); a figure's is always the finest | Measured | not verified for every spec (a slow GPU refines the sky less; the record's Known limits say what a spec may assert) |
 | What a neighbor row cost from the file, and a pass over the held edges (`app/ui/modules/connectivity-controls.js` `knnRowReader`) | Which of the two gives a cell's neighbors | Measured | both give the same rows |
 | The cores | Pool sizes | Held: `hardwareConcurrency` (page `navigator`, the machine's `cores` in workers) | held |
 | The memory the browser reports | Budgets, the cells an auto-fit opens | Held where reported (`deviceMemory`, Chromium); Firefox and WebKit report none and take 8 GiB | determined |
 | An allocation the engine refused; a tab that crashed while opening | The memory allowance halved | Measured | only where the runner really cannot allocate, which the page must then follow |
+| How long the browser's storage takes to answer (`utils/indexed-db-open.js` `ANSWER_WITHIN_MS`, five seconds) | Whether what a person asked for goes on without it: a result kept for the visit only, a list that says it cannot be read | Held (`storageAnswerMs`, ten minutes); the app's own where a test silences the storage, or says `'measured'` | a busy disk is waited for: an opening takes as long as that disk does |
 | Free storage (`storage.estimate()`) | A gene index on disk, a copy kept or refused | Measured | the fixtures are megabytes; a runner without room fails by a named storage error |
 | Elapsed time in loops that yield (index passes, selection queries, noise generation, inflate) | When a loop gives the thread back | Measured | scheduling only: the slices are bounded by time, so a slow runner does less a slice, not longer slices |
 
@@ -1048,7 +1423,7 @@ safe with it.
 ### Long, sharded and opt-in suites
 
 - **Every browser spec file holds tests.** Playwright says nothing about a
-  spec file that holds none; `tests/browser-specs-hold-tests-contract.test.mjs`
+  spec file that holds none; `tests/browser-listings-contract.test.mjs`
   (`npm test`) compares the spec files under `tests/browser/` with the files
   Playwright lists tests of (a plain run with the live agent specs, and the
   alone set; `tests/helpers/browser-listing.mjs`), so a test a helper declares
@@ -1072,25 +1447,23 @@ safe with it.
   graph-and-vectors test and the counts test; a section too long for one test
   is walked in pieces, a test each (`PIECES` in
   `tests/browser/helpers/control-walk-parts.mjs`: the Analysis section in
-  three, by its rows, the last piece holding every control the others leave,
+  five, by its rows, the last piece holding every control the others leave,
   so a row added later is walked there), because a test must end well within
   a CI job's and a local heavy slot's time and the Analysis section whole took
   most of fifteen minutes. The tests are spread over
-  `control-walk-1-of-6.spec.mjs` … `6-of-6`, as many tests in each
-  (Playwright's `--shard` splits by test count) and filled by weight, so the
-  longest tests are in different files (a
-  test weighs the controls its walk operated when last recorded:
+  `control-walk-1-of-6.spec.mjs` … `6-of-6` by weight, so the files take
+  about as long as each other (a
+  test weighs the seconds its controls took when last recorded:
   `tests/browser/helpers/control-walk-weights.json`, written by a run of the
   walk with `CELLUCID_CONTROL_WALK_WEIGHTS=record`, never by hand; a part the
-  record does not name weighs as the average one, and every part is in
+  record does not name weighs the median, and every part is in
   exactly one file whatever the record says,
   `tests/browser-workflow-sharding-contract.test.mjs`), and runs on Chromium only (headless Chromium has no volume
-  renderer, so its smoke settings are never shown). In CI it runs in a job
-  of its own, a file a job (`control-walk` in `.github/workflows/test.yml`:
+  renderer, so its smoke settings are never shown). In CI it runs in parts
+  of its own, a file a part (`control-walk`, and on macOS `browsers-macos`, in `.github/workflows/test.yml`:
   `CELLUCID_CONTROL_WALK=only`, `--shard=k/6`), and the shards of the
-  browser job leave it out (`CELLUCID_CONTROL_WALK=apart`): Playwright splits
-  shards by test count, so six walk files of minutes a test would all fall
-  into one shard. Run one part with
+  browser job leave it out (`CELLUCID_CONTROL_WALK=apart`): one walk file takes
+  as long as a whole part of the suite. Run one part with
   `npx playwright test tests/browser/control-walk- --project=chromium --grep "<section id>"`
   (every piece of it, where it is walked in pieces),
   or the six files side by side with `--shard=<i>/6`; each part prints
@@ -1144,19 +1517,46 @@ spec can tell; the runs that showed each, with their numbers, are in
   allows no tolerance, and the spec holds every input to a draw and what the
   frames submitted to the GPU equal first. That cell with an exact
   comparison is not established by a run on any machine here.
+- **The focus in WebKit.** On a Mac a press gives a button, a checkbox, a
+  slider or a link no focus, and Tab passes over them (Option+Tab does not).
+  WebKit on Linux focuses what is pressed and tabs to everything, as Chromium
+  and Firefox do, so `tests/browser/helpers/focus-as-on-a-mac.mjs` gives every
+  page of it the Mac's rules: an app that loses the focus in Safari, or a step
+  that presses Tab to reach a button, fails on Linux too.
+  `keyboard-menus-and-focus.spec.mjs` holds both systems to the same walk over
+  a bare page.
+- **The rest of a Mac's WebKit.** `tests/browser/helpers/mac-webkit.mjs` gives
+  every WebKit run on Linux what else a Mac does to the letter: ⌘ for
+  `ControlOrMeta` and `navigator.platform`, Control+click, the arrows on a
+  list, a shader program that is linked some frames late, the words of a
+  stopped request. What stands in for a Mac only roughly is asked for:
+
+  ```bash
+  CELLUCID_BROWSER_LIKE=mac npm run test:browser -- --project=webkit <specs>
+  ```
+
+  adds a division a trace too large, gradients rounded unevenly, thicker
+  letters and a storage of 77 GB. Run what draws or reads a picture with it
+  before a push; `CELLUCID_BROWSER_LIKE=mac:letters,division` takes the parts
+  named alone and so finds which one a red comes from. What each part stands
+  for, and what no Linux can show, is in {ref}`the record <testing-mac-webkit>`.
+  In Chromium and Firefox the same variable gives a Mac's keys and its name in
+  the user agent: run a spec that presses a shortcut with it. Every Firefox run
+  on Linux has the box a Mac's Firefox gives of a text, wider than its letters,
+  so a layout that reads that box fails here too.
 - **Core counts.** The analysis worker pool's size follows the cores, so a
   hosted runner may have one worker;
   `analysis-density-workers-identity.spec.mjs` requires the slice count the
   pool's size plans, and the bit-for-bit identity at any count.
 - **Browser-reported metrics.** A browser records no largest contentful
-  paint if the first input (the Escape that closes the start window) came
+  paint if the first input came
   before a text or image paint, so `analytics-production.spec.mjs` requires
   LCP only when the browser recorded one. A routed response the page let go
   of by navigating away is disposed, and fulfilling it fails: the route
   handler lets that one error pass.
 - **Sibling checkouts.** The Node job checks out `cellucid-python`,
-  `cellucid-r`, `cellucid-datasets` and `cellucid-annotation` at their default
-  branch when it starts.
+  `cellucid-r`, `cellucid-datasets`, `cellucid-annotation` and
+  `cellucid-library` as their `main` was when the run began.
   A cross-repository change whose sibling push lands later fails until the next
   run; `notebook-widget-requests-contract.test.mjs` says which commit each
   checkout is at and runs its behavior contracts on both copies, so the
@@ -1209,7 +1609,7 @@ Run these steps on at least one small dataset (fast) and optionally one larger d
 
 2) Toggle sidebar open/closed; resize sidebar.
 
-3) Switch theme (light/dark) and confirm plots and UI update.
+3) Switch theme (light, dark, and System with the computer set to each) and confirm plots and UI update.
 
 ### B) Data + fields
 
@@ -1392,7 +1792,7 @@ This ensures every `{doc}` and `{ref}` role and every toctree is valid.
 
 ## Release checklist (web app)
 
-A commit of `main` goes live on `www.cellucid.com` once its tests have passed
+A commit of `main` goes live on `app.cellucid.com` once its tests have passed
 ({ref}`web-app-goes-live`). A GitHub Release `vX.Y.Z` in `theislab/cellucid`
 marks the version and publishes the npm name-reservation package
 (`npm-publish.yml`); the order with the Python and R packages is in

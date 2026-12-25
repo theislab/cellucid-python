@@ -41,11 +41,11 @@ see {doc}`08_view_in_jupyter_notebooks`):
 2. A small web server starts in the background (port 8765, the one local
    address Google accepts for opening Google Drive files; the next free port
    when it is taken).
-3. The first time, the Cellucid web app is downloaded from www.cellucid.com
+3. The first time, the Cellucid web app is downloaded from app.cellucid.com
    (about 7 MB) into `file.path(tools::R_user_dir("cellucid", "cache"), "web")`,
    every file checked against the published list's SHA-256. Later viewers reuse
    it; a new build published downloads only the files it changed. The tab starts
-   the app as www.cellucid.com does: from its page bundle, a few dozen files
+   the app as app.cellucid.com does: from its page bundle, a few dozen files
    asked for at once, with each worker from its own bundle.
 4. The viewer reads the store with range requests; each chunk is made when it
    is asked for, uncompressed (the store declares no compressor: the browser

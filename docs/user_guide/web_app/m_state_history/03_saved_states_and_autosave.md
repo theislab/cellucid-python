@@ -115,8 +115,8 @@ is told the same sentences (`not_restored`).
 The offer to continue, shown when the Pancreas sample was opened again after three steps.
 ```
 
-**Nothing is asked in the start window.** Your last dataset opens behind it
-with its latest saved state, and a dataset chosen in its list opens with that
+**Nothing is asked at the start.** Your last dataset opens by itself with its
+latest saved state, and one chosen in the empty viewer's list opens with that
 state too. The offer comes there only when the fields the saved state uses
 have changed since.
 
@@ -145,7 +145,7 @@ history this browser keeps, for every dataset, newest first. Each row shows:
 |---|---|
 | Open one | **Open**. If it is of another dataset, that dataset opens first, as for a session file (a file from your computer is opened through the handle this browser kept, or you are asked to choose it). The history shown now is marked **Shown**. |
 | Run its steps on the dataset shown | **Replay here**: its steps are applied again, by name, in a new history ({doc}`06_sharing_and_replay`) |
-| Save one to a file | **Save to a file**: downloads it as a `.cellucid-session` file without opening it, with every history, note and conversation it holds. Its analysis results go as their recipes and are computed again where the file is opened. For the history shown it opens **Save…**, which can hold the results too. |
+| Save one to a file | **Save to a file**: downloads it as a `.cellucid-session` file without opening it, with every history, note and conversation it holds. Its analysis results go as their recipes and are computed again where the file is opened. For the history shown it opens **Save…**, which can hold the results too. Closing the window does not stop the file: a message says when it came. |
 | Rename one | The edit button |
 | Delete one | The bin button, then **Delete** in its row (**Keep** changes your mind). The line above says how many steps of which dataset would go. It cannot be undone. One an open tab keeps writing says *in use by this tab* or *in use by another tab* in place of when it changed, and its bin button is off until that tab lets it go; **Remove all** in Stored takes it too ({ref}`below <removed-while-open>`). |
 | Keep the history shown under a name | **Save…** › **This browser**: choose what to keep (**History**, **Current state** or **Steps only**), type a name (or leave it to the dataset's name and the time), then **Save** (or `Enter`); it is listed here ({ref}`save-in-this-browser`) |
@@ -246,7 +246,10 @@ button in the **History** header), is on by default.
   asked about through its permission card instead (**Replacing work that is
   not kept**, {doc}`../g_agents/03_permissions_and_what_agents_see`). Reloading
   or closing the tab gets the browser's own leave-page question, in the same
-  case and while the browser's storage gives no answer yet (below). Reading the
+  case and while the browser's storage gives no answer yet (below). A computed
+  result the storage has not taken yet is asked about in both cases; in the
+  moment after a result is made, before its history is written, only leaving
+  asks, and another dataset waits for the write. Reading the
   same dataset on other cells (**Cells to open**) keeps
   the history and asks nothing.
 - **On again:** the whole history shown is written at once, then every step as

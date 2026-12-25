@@ -215,7 +215,7 @@ The notebook code is not the viewer. Re-running cells creates new viewer instanc
 Likely causes:
 - the dataset did not open by itself. After a refresh, the dataset this tab
   showed opens again with your work on it. Not by itself, but first in the list
-  of the window Cellucid begins with: a file or folder the browser does not let
+  of the empty viewer: a file or folder the browser does not let
   the page read again without a click, and a dataset another tab has open. A
   tab whose dataset you closed (**Start over**) comes back with none;
 - the dataset opened from the page's address, as a sample or a link does, and

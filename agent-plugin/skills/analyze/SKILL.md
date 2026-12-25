@@ -1,6 +1,7 @@
 ---
 name: analyze
-description: Analyze a single-cell dataset on this computer with Cellucid, from the file to figures, tables, a session and a methods text. Use when the person says "using cellucid", or asks to open, look at, cluster, annotate, compare or draw single-cell data (.h5ad, .zarr, .h5mu, a Cell Ranger folder, Loom, a Seurat or SingleCellExperiment .rds).
+description: Analyze a single-cell dataset on this computer with Cellucid, from the file to figures, tables, a session and a methods text. Use when the person says "using Cellucid", or asks to open, look at, cluster, annotate, compare or draw single-cell data (.h5ad, .zarr, .h5mu, a Cell Ranger folder, Loom, a Seurat or SingleCellExperiment .rds).
+allowed-tools: mcp__plugin_cellucid_cellucid__*
 ---
 
 # A sound analysis with Cellucid
@@ -19,7 +20,7 @@ and read what it says:
 
 - No `uvx`, but it is in `~/.local/bin`: the app was opened before uv was installed.
   The person quits it and opens it again (in a terminal: in a new window).
-- No `uvx` at all: ask the person, then go by https://www.cellucid.com/setup.md.
+- No `uvx` at all: ask the person, then go by https://app.cellucid.com/setup.md.
 - pypi.org cannot be reached: with `UV_OFFLINE=1` set, the server starts the
   Cellucid that was fetched before.
 

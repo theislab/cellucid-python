@@ -3,7 +3,7 @@
 -- Claude Code, Claude Desktop, Codex and others -- work in a Cellucid viewer.
 
 It speaks MCP over stdio (:mod:`cellucid._mcp_wire`) and drives a viewer the
-cellucid Python or R package serves on this computer, with no relay and no
+Cellucid Python or R package serves on this computer, with no relay and no
 deployed site in between:
 
 - ``cellucid mcp --open data.h5ad`` serves the file and opens its viewer in
@@ -495,7 +495,7 @@ def run_mcp(
             (False: its address is printed on stderr). With ``headless``: whether
             a computer without a browser for it shows the page in the person's.
         web_source_url: Where the viewer's page is loaded from (default:
-            https://www.cellucid.com).
+            https://app.cellucid.com).
         web_cache_dir: Where the viewer keeps its copy of the page.
     """
     if tools not in {None, "all", "short"}:

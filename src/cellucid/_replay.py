@@ -13,7 +13,6 @@ the view, with a table of what became of every step.
 from __future__ import annotations
 
 import contextlib
-import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +24,6 @@ from ._agent_viewer import answer_of
 from ._datasets_beside import viewer_beside
 from ._hidden_page import HiddenPage
 from ._plural import plural
-from ._whole_file import write_refusals
 
 if TYPE_CHECKING:
     import anndata
@@ -214,7 +212,7 @@ def replay(
             viewer.stop()
         page.close()
     steps = _steps_of(kept)
-    _write_report(steps, folder, files)
+    files.write(REPORT_NAME, [steps.to_csv(index=False).encode("utf-8")])
     return Replay(folder=folder, session=kept, files=tuple(files.written), steps=steps, not_written=tuple(writing.said))
 
 
@@ -290,11 +288,3 @@ def _steps_of(session: Path) -> pd.DataFrame:
         rows.append((entry.label, entry.outcome, entry.reason, kind, name, field, entry.note))
     return pd.DataFrame(rows, columns=list(STEP_COLUMNS))
 
-
-def _write_report(steps: pd.DataFrame, folder: Path, files: AgentFiles) -> None:
-    """The table of the steps in the results folder."""
-    with write_refusals(folder / REPORT_NAME, folder):
-        handle, name = tempfile.mkstemp(prefix=".cellucid-", suffix=".csv", dir=folder)
-        with open(handle, "w", encoding="utf-8", newline="") as stream:
-            steps.to_csv(stream, index=False)
-    files.place(Path(name), REPORT_NAME)

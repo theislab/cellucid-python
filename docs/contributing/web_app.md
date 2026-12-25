@@ -1,6 +1,6 @@
 # Contributing to Cellucid (Web App)
 
-Cellucid is a web app (browser UI + state layer + WebGL renderer) hosted at `https://www.cellucid.com`.
+Cellucid is a web app (browser UI + state layer + WebGL renderer) hosted at `https://app.cellucid.com`.
 
 ## Where the web-app contribution guide lives
 
@@ -83,14 +83,15 @@ These conventions span every Cellucid repository. The first two are enforced,
 so a change that ignores them fails a check rather than drifting quietly; the
 third is held by review.
 
-### Canonical URL forms: `www` for links, bare apex for identifiers
+### Canonical URL forms: `app` for links, bare apex for identifiers
 
-`cellucid.com` is written two ways on purpose. They are not interchangeable and
-neither is a typo for the other.
+`cellucid.com` is written several ways on purpose. They are not interchangeable and
+none is a typo for another.
 
 | Form | Use it for | Why |
 |---|---|---|
-| `https://www.cellucid.com` | Every **navigational** URL: documentation links, README links, `CITATION.cff` `url:`, package homepages, CORS origin the app is served from | This is the host `cellucid/CNAME` publishes and the host the app’s own `<link rel="canonical">` declares, so it is where a browser should land |
+| `https://app.cellucid.com` | Every **navigational** URL: documentation links, README links, package homepages, the origin the app is served from | This is the host `cellucid/CNAME` publishes and the host the app’s own `<link rel="canonical">` declares, so it is where a browser should land |
+| `https://www.cellucid.com` | The **product's** address: `CITATION.cff` `url:` and the citation's text | The front page, from a repository of its own, `theislab/cellucid-website`. It sends every link that names something, after `?` or `#`, on to the app, and every other page to the app's of the same name |
 | `https://docs.cellucid.com/en/latest/…` | Every link **into this documentation** | This is the Read the Docs canonical domain: every page declares it in `<link rel="canonical">` (`html_baseurl` in `docs/conf.py`) and lists it in `sitemap.xml`. The former `readthedocs.io` subdomain only redirects here, so it is never written as a link |
 | `https://cellucid.com/…` | Every **frozen identifier**: JSON Schema `$id`, XML namespace, exported-figure provenance strings | Identifiers must never change once published. A schema `$id` is a name, not an address — it is compared as a string and is not required to resolve |
 
@@ -104,19 +105,14 @@ schema gets a new identifier; an earlier one is no longer read):
 - `https://cellucid.com` as the figure-export `generator` / `Website` provenance
   string embedded in every exported PNG, SVG and PDF
 
-Rewriting any of those to the `www` form is a **breaking change**: it
+Rewriting any of those to a host's form is a **breaking change**: it
 invalidates already-published schema references and makes figures exported by
-two builds disagree about their own origin. Adding a `www` prefix to them is a
+two builds disagree about their own origin. Adding a host to them is a
 bug, and so is using the bare apex for a link a reader is meant to click.
-
-Separately, `https://cellucid.com` appears in the Python server’s CORS
-documentation as an **origin**: `CORSMixin._get_allowed_origin` accepts the
-hosted app's two origins exactly (`HOSTED_APP_ORIGINS`: the `www` form and the
-apex), so that line is neither a link nor an identifier and stays as written.
 
 Enforcement: `cellucid-python/tests/test_canonical_url_contract.py` sweeps the
 documentation site and the Python sources, requires every navigational URL to
-use `www`, and positively pins each frozen identifier at the apex — so drift in
+use `app`, and positively pins each frozen identifier at the apex — so drift in
 either direction fails.
 
 ### `CELLUCID_VERSION` markers and the cross-repository sweep

@@ -283,9 +283,9 @@ notebook kernel: `show_anndata()`, `cellucid.Widget`, an `AnnDataViewer` or
 protocol file declares them with each one's label and language
 (`viewer-protocol.json`, `runtimes`); the web app's one table of them
 (`VIEWER_HOST_RUNTIMES`, `assets/js/data/viewer-protocol.js`) gives what the
-person reads: the Dataset box's label ("Jupyter", "cellucid serve", "R"),
-the words every viewer sentence names the host by ("the notebook", "the
-cellucid serve command", "the AI app's Cellucid"; "the program serving this
+person reads: the Dataset box's label ("Jupyter", "Cellucid server", "R"),
+the words every viewer sentence names the host by ("the notebook", 'the
+"cellucid serve" command', "the AI app's Cellucid"; "the program serving this
 viewer" before the host said), how an older package becomes the newest one, how
 to open the viewer again, and the language its history steps are labeled with
 (`python` or `r`).
@@ -336,6 +336,12 @@ thousands of them:
   waiting for the client to acknowledge its headers;
 - the listen backlog is the platform's maximum, so the six connections a page
   opens at once never wait for a retry.
+
+A server takes its address and asks nobody for the name of it
+(`CellucidHTTPServer.server_bind`). The standard library's `HTTPServer` asks, and
+where nobody answers (a Mac on a VPN, behind a firewall or without a network),
+every start would wait until the question is given up. `server_name` is the
+address itself.
 
 The browser may keep what it read: store bytes are sent with
 `Cache-Control: no-cache` and a strong `ETag` (the file's size, modification

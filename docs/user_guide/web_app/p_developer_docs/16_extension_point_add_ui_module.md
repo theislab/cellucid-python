@@ -259,7 +259,7 @@ Every screen of the site follows the same design principles (the full list is
 standalone page (`404.html`, `privacy.html`, `terms.html`, `accessibility.html`,
 `assets/auth/callback.html`) or a screen shown when the app cannot run:
 - tokens only, in light and dark, in the theme the visitor chose in the app;
-- the brand card's composition (`components/_welcome.css`): wordmark, one calm
+- the brand card's composition (`components/_brand-card.css`): wordmark, one calm
   heading, one short sentence, clear actions, quiet links;
 - tidy and never verbose: say what happened and what to do; technical detail
   goes under **Details**, to the console and to the notification log;

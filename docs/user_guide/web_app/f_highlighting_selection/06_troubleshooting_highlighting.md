@@ -73,7 +73,7 @@ Two rules hold for every message in the table below:
 | “Color by a field first (Coloring & filtering), then Alt+click a cell.” (first line of the Selection (i)) | Same category is chosen but no panel on screen is colored by a field, so no press can select anything. | Choose a categorical or numeric field first. |
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-missed-click-notice.png
-:alt: A proximity Alt+click on empty space: the pointer is pressed above the embedding where no cell is drawn, and the ringed line in the Highlighting panel, under the tool buttons, reads "That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked."
+:alt: An Alt+click of the Within radius tool on empty space: the pointer is pressed above the embedding where no cell is drawn, and the ringed line in the Highlighting panel, under the tool buttons, reads "That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked."
 :width: 1440px
 
 Where to look. The pointer was pressed in empty space above the embedding;

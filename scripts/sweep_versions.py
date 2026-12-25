@@ -70,8 +70,10 @@ NEXT_LINE = "<next-line>"
 
 # One spelling of "a release version" for every pattern that has no surrounding
 # delimiter to bound the match. The suffix must end alphanumerically, so a
-# version quoted at the end of a sentence yields `0.9.1` and not `0.9.1.`.
-VERSION = r"(\d+\.\d+\.\d+(?:[0-9A-Za-z._-]*[0-9A-Za-z])?)"
+# version quoted at the end of a sentence yields `0.9.1` and not `0.9.1.`; and
+# the match ends where the version does, so a pattern that refuses what follows
+# `0.9.10` is not met by its first characters, `0.9.1`.
+VERSION = r"(\d+\.\d+\.\d+(?:[0-9A-Za-z._-]*[0-9A-Za-z])?)(?![0-9A-Za-z])"
 
 REPOSITORIES = (
     "cellucid",
@@ -490,7 +492,7 @@ DECLARATIONS: tuple[Declaration, ...] = (
     Declaration(
         "cellucid-python",
         "docs/user_guide/web_app/b_data_loading/04_server_tutorial.md",
-        rf"(?m)^cellucid v{VERSION}$",
+        rf"(?m)^Cellucid v{VERSION}$",
         ARTIFACT,
         "the version banner inside the recorded `cellucid serve` transcripts; it "
         "states what that run printed, so it changes when the transcript is "

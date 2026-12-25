@@ -8,6 +8,13 @@ Viewer URL it prints); do not terminate an unknown process. A notebook viewer
 created without `port=` never fails this way: it takes 8765, or the next free
 port when 8765 is taken, and prints a note saying so.
 
+## The browser says the port is unsafe or restricted
+
+Browsers refuse some ports, such as 6000 or 6667, whoever listens there
+(`ERR_UNSAFE_PORT` in Chrome). Cellucid serves on the port you name and
+says so. Serve on a different one, or open the viewer through a tunnel from
+another port: `ssh -N -L 8765:127.0.0.1:6000 you@remote-host`.
+
 ## The server starts but another machine cannot connect
 
 `127.0.0.1` is reachable only from the same machine. Remote access requires an

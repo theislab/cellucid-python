@@ -329,12 +329,15 @@ answers them; cellucid-r does not list them yet.
   page's own `dataset_summary`, asked with `when_open`: a large dataset is on
   screen before its cells are all read, and the answer waits for them.
 - **Files.** The unseen page hands a file to its browser as a download, as it
-  does in a window (`utils/download.js`). Chromium writes it into the results
-  folder under a name of its own (`Browser.setDownloadBehavior`,
-  `allowAndName`) and says when it is whole; the server then gives it the page's
-  name, or that name with the first free number, taking the name with an empty file
-  first so that two servers cannot take one. The page counts the files it handed
-  over on its root element (`data-files-handed-over`), and after each call the
+  does in a window (`utils/download.js`). Chromium writes it into the browser's own
+  folder, in the folder of temporary files, under a name of its own
+  (`Browser.setDownloadBehavior`, `allowAndName`) and says when it is whole. The server
+  then writes it into the results folder (`_agent_files.py` `place`), hidden until all of
+  it is there, under the page's name, or that name with the first free number, taking the
+  name with an empty file first so that two servers cannot take one. Chromium is never
+  told the results folder: it moves a file from one name to the next, and on Windows the
+  earlier name can stay beside the later. What stays goes with the browser's folder. The
+  page leaves a mark for each file it hands over (`FILE_MARK`), and after each call the
   server waits for as many, so the answer names files that are there.
 - **A window** (`cellucid_show`) takes the session from the unseen page, ends that
   page, opens the viewer in the person's browser and loads the session there.

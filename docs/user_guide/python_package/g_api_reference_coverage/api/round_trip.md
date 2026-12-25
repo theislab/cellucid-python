@@ -364,7 +364,7 @@ A pull, a push, an apply of a session and a subset of the viewer's cells that
 cannot be done raise {class}`~cellucid.RoundTripError` (a `ValueError`) before
 anything is written; its `code` names the rule (`"object-cell-order"`,
 `"pull-csv-cell-unknown"`, `"push-embedding-width"`), the same one
-cellucid-r's error of class `cellucid_round_trip_error` carries.
+`cellucid-r`'s error of class `cellucid_round_trip_error` carries.
 
 The viewer methods ({meth}`AnnDataViewer.pull`,
 {attr}`AnnDataViewer.results`, {attr}`AnnDataViewer.selection`,

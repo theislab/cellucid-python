@@ -104,6 +104,16 @@ All paths are under `cellucid/assets/js/`.
      sample of them at every prefix, in the file's first rows); a share whose
      every open cell is read anyway keeps its priority order, as every cell
      then keeps file order.
+   - A gene index of every open cell kept in this browser comes before any
+     sample (`everyGeneKept`): an earlier visit read genes for all of them,
+     in the order they open in without a sample (every cell in file order, a
+     spread share in its own), and a sample's order would find none of it. A
+     share with none of its own counts every stored row's index where it
+     reads its genes through that one (`readThroughEveryRow`: rows spread
+     through the store, `rowsInterleaved`). It counts while it fits in memory and what
+     a first gene from it still reads (the rows' pointers it is held
+     against, the values it was kept without: `firstGeneReadCost` `kept`)
+     comes within the first gene's time.
    - Kept runs ending within the sample cost nothing (`breaks`).
    - When the same cells were open before (a share lowered and raised back),
      they reuse the order and sample they were read in (`seenGeneSampleOf`).
@@ -197,11 +207,15 @@ All paths are under `cellucid/assets/js/`.
    prices it again every 5 s while it is shown (`REPRICE_MS`) and after each
    growth step (the time left), so the estimate follows the link as it
    changes. **Read** prices the step once more and holds it to the index's
-   room at that moment, then calls `readGenesForMoreCells`, which grows the
+   room at that moment, then calls `readGenesForMoreCells`, which takes over
+   from a read filling the gene time (`topUpGeneSample`) and grows the
    sample in doubling steps (`growthSegmentBounds`), each step reading only
    the rows it adds: the cells read are kept, never read again. **Stop** (and
    the notification's Cancel) keeps what is read. 100% is what was *Read for
-   all cells*; there is no other path. The gene's legend and an analysis's
+   all cells*; there is no other path. While the gene time is filled the
+   control shows that read, with Stop, unless a share is being set
+   (`growthShown`): the share chosen or typed stays while the sample grows
+   below it, or the choice would be lost at every step. The gene's legend and an analysis's
    gene sample line are links to it (`createGeneReadLink`,
    `createGeneReadNote`, `revealGeneReadControl`, which opens the Session
    panel and its Subsampling section, `ui/modules/session-sections.js`
@@ -861,11 +875,13 @@ memory for the tab): no later visit, and no other thread, would know of it.
 
 **When the storage gives no answer.** The browser's storage process can hang,
 or its disk, and the page is told nothing. Nothing a person asks for needs what
-is kept, so every question asked before it goes through one budget
+is kept, but for a file open from this browser's copy ({doc}`22_decisions_link_model_and_request_planning`,
+"Links opened with no answer"), whose kept bytes are waited for (`askForKept`).
+So every other question asked before it goes through one budget
 (`utils/storage-wait.js` `askStorage`; its length is `indexed-db-open.js`
 `ANSWER_WITHIN_MS`): the clock runs once for questions asked together and on
-for those asked one after another, and while one stays unanswered no other is
-waited for. The page sends what is left of it with an opening, and the reader
+for those asked one after another, and while one that was given up stays
+unanswered no other is waited for. The page sends what is left of it with an opening, and the reader
 worker goes on from there. Then the file is read from its host as if nothing
 were kept, and nobody is told of an error. What the storage answers later is
 used from then on: kept bytes are read, and what was fetched meanwhile is kept
@@ -874,15 +890,45 @@ then, held in memory until the answer within the budget of fetched bytes
 each file it opens there by the same budget; without an answer it ends, and the
 source is read again from its start, into memory (`transcode/session.js`
 `passKept`). Only a "no" the browser said is remembered
-(`catalog.lasts`). A list of what is kept says that the storage gives no
+(`catalog.lasts`).
+
+**No answer is not "not here".** Whoever looks for one kept thing hears
+`undefined` in a silence and null only where the storage said that it has none
+(`keptLibraryFile`, `keptLibraryList`, `keepsAnyOf`, a computed store's `record`,
+and what a link or a list of datasets says of a copy: `keptLinkCopy`,
+`keptDatasetList`, `keptStoreManifest`, `findKeptDownload`, `keptCopyOf`), and a list says beside its
+entries that there may be more (`listLibraryFiles`). What goes on without it
+looks again once there is an answer (the `late` of `askStorage`, or `answers()`,
+which resolves when the storage is waited for again): a computed result that was
+not found is mounted then, and a library file that was looked for is told to
+whoever shows it (`onLibraryFilesChange`), who is given the answer itself, since a
+storage silent a moment ago is not waited for again at once. What would write "it is not here" down fails with
+`storageSilent` instead (a session file without a kept result, a person's own
+library file). Only a question whose missing answer costs work, and nothing
+else, takes a silence as nothing kept: a download, a converted store, the price
+of a run. Nobody asks the clock afterwards whether there was an answer
+(`remaining`): it speaks of the next question, and the wait may have come back
+in between, so a list would advise the download of a file that is kept.
+
+So a list of what is kept says that the storage gives no
 answer, never that nothing is there, and shows the answer when it comes. An
-agent that asks for one is told the same (`readMyDatasets`, `readSavedStates`),
+agent that asks for one is told the same (`readMyDatasets`, `readSavedStates`;
+`stored.list` and `stored.remove` are refused, `stored-unread`; `library.list`
+says `own_files_unread`, and a count nobody could read is null),
 also where it names a dataset only that list could know. A removal
 that needs a list (a dataset of My datasets with its saved states) removes
 nothing until it can be read. Each of these waits by itself (`askOnPress`): by
 the budget they shared with the lists on the page, an agent that opened a saved
 state was refused at once for a silence that was over or another database's,
 with the list it needed there in 2 ms.
+
+A person's own library file is the one kept thing nothing else brings back, so
+it is waited for by itself too, by whatever reads it: a form, a price, a run, a
+session. One opened on this page needs no storage: where that gives no answer,
+the page reads it again from where it was opened (`data/library/store.js`
+`openedHere`). A storage that says the file is gone is believed: the person
+removed it.
+
 What the page asks or tells once has no limit, since nobody waits for it: the
 file to reopen after a reload, the saved state to continue, the decoders
 measured, what a history refers to. An autosave whose write found the storage
@@ -1069,6 +1115,7 @@ It is shared byte for byte with Python and R:
 | 2026-10-31 | growing the gene sample reads only the rows of the cells it adds, in doubling steps, so it never costs more than reading that share from scratch (the share-cost rule applied to growth) | the cells already read are kept; a step that read them again would make a growth cost more than a fresh read of its size | regrowing from 0 to a new size |
 | 2026-11-06 | every rate measured of the machine or the link that a plan weighs is read through one module, `utils/machine.js` (`measureOf`): the link the reader plans on (`plannedLink`), the decoding rate, the order time, the kept-read rate, the index pass rates, the opening cost, the cores. A test or a benchmark holds them (`holdMachine`) on the page, and a thread hands what it holds to every worker it starts (`worker-script.js` `handToWorkers`) | the pins beside each measurement (`pinDecodingRate`, `pinOrderMadeMs`, `holdShownCells`) reached no worker from a page, and the link, the kept-read rate and the pass rates had none, so browser specs planned on whatever a loaded runner measured | a pin of its own beside a measurement; a spec asserting a plan on a measured link |
 | 2026-12-20 | a measure is read when a plan or a store needs it, never into a constant as its module loads: the chunks a Zarr store decodes at once are `decodeConcurrency()` (`formats/zarr/open.js`), read as each store opens | a test holds its machine after its modules loaded (`holdMachine`), so a constant took the host's cores: on a 32-CPU node `compute-run-contract`, held at 3 cores, read 16 chunks at once, whose 2 KB chunks together reached `POOL_MIN_BYTES` and went to a decode worker, where on the MacBook's 10 cores they were decoded in the thread | a hold that must come before any import |
+| 2026-12-25 | a gene index of every open cell kept in this browser is looked for before a gene sample is chosen, in the order the cells open in without one; a spread share counts every stored row's too (`subsample-plan.js` `everyGeneKept`) | the sample's cell order was chosen from the link and the decoding rate as measured at that opening, and only an index kept under that order was looked for: a dataset whose genes were all read on one visit opened on the next, over a slower link or on a busier machine, with genes for a part of its cells, reading the matrix again beside a whole index of it. | taking the index whatever it still reads (over a slow enough link its row pointers alone outlast the first gene's time); counting a larger share's run, which in store order is no index of its first cells; a link measured longer before the choice |
 | — | the open cells a session, page address, Share link and Copy link name are read from the request the opening ends with, not from the step shown | a session saved while Suo grew reopened its first 131,072 cells, and its link named them (`data/cell-subset-policy.js`) | naming the step shown |
 | 2026-10-27 | the subsample specification is part of what a link shares: the one feature state that lives in the address (`app/subsample-url.js`) | the specification gives the same cells everywhere, so a link reproduces the opened cells | any other feature state in URL parameters |
 | 2026-11-01 | the gene-read cost is that of the matrix genes are actually read from (`defaultExpressionPath`) | pricing `X` while genes are read from `raw.X` opened every cell of a file whose first gene then read the whole of `raw.X` (an anndata 0.6 file on Dropbox: 122 MB for one gene) | pricing the matrix the file calls `X` |
@@ -1157,8 +1204,14 @@ It is shared byte for byte with Python and R:
 | 2026-12-16 | a spilled gene index's `release()` (`data/column-store-placement.js` `openIndexFiles`) answers a promise that resolves once its directory is removed, its intent settled and its lock let go: true, or false when the storage or the catalog refused, and the intent then stays for the sweep. A directory already gone counts as removed, so its intent is settled. The store closes every handle before it calls `release()`; an opening that fails part way closes what it opened and lets the directory go itself. A mount, and the mount after a save, answers once the holds of the results it let go are released, so a removal asked after it finds them unheld. The test file system refuses to remove an entry with an open handle under it (`NoModificationAllowedError`, as Chromium and Firefox do) | the removal ran unobserved and swallowed every failure, so tests polled for its end; a directory found gone left its intent to a later sweep; an opening that failed part way left an open handle in a directory the sweep could then not remove; and the fake file system removed open files, so removing while open could not show in a contract test | reporting the refusal elsewhere (kept storage reports none: the intent left for the sweep is its recovery, the same as a crashed tab's); waiting for the release where a reader ends |
 | 2026-12-23 | a key-value store that is only read makes no database (`utils/indexed-db-open.js` `stored`) | a first visit made five databases where it needed two; what a person waits for waited behind the others (Measurements) | opening them side by side (they were asked for together already, and Firefox makes them in turn); one database for everything (a version of one part would close the others' connections, and their writes would wait for each other) |
 | 2026-12-22 | one budget for everything a person waits for of this browser's storage (`utils/storage-wait.js`), whichever part of it is silent: the private file system, IndexedDB's open or its transactions, a Web Lock. It comes back a millisecond for each that nothing is waited for. What cannot go on without an answer (a person's own library file, a Pull of community annotations, the lists of what is kept) asks the database by a budget of its own, and what a person pressed that then fails (a Pull, a state to save, a file of this computer to open again) or an agent called (a list, a saved state to open, a dataset by its name) by one of the press (`askOnPress`) | only IndexedDB's open had a limit: with any other part silent a link never opened, not one request having been made, and a person saw a dataset that did not load beside a host that answered; and a slow disk spent the limit once for each question asked in turn. The one "no" the page took from that silence was kept for the visit, so nothing was kept after the storage was back | a limit a question (they add up); a total a visit (the short waits of a healthy storage add up to it); the whole budget again after each answer (a storage that always answers late holds up every step); one shared budget for what must have an answer (another part's silence was said of a database that was fine); dropping what was fetched before the answer (on a disk of 300 ms a sync a first visit opened in time and kept nothing); a longer limit (Measurements: only a disk slow enough to be felt everywhere passes it, on a first visit, when nothing is kept yet); the databases' one budget for a press too (a Pull pressed again just as the storage came back was refused at once, unasked); a limit on what is asked once (after a reload on a slow disk the file was never offered again) |
+| 2026-12-24 | only a question the budget gave up counts as the storage's silence; one asked while another is given up is not waited for, and says nothing of the storage (`utils/storage-wait.js`) | each question asked during a silence counted as one more, so the storage stayed silent for as long as questions came sooner than answers: with every read and hash of the disk 1 ms later, a test that asked every millisecond had not one answer in 30 s from a storage that had answered all along | ending the silence with any answer at all (IndexedDB answers while the private file system hangs, and every step would wait again) |
 | 2026-12-23 | a reader asked to leave stops the gene index it is still keeping, removes what it wrote of it, and says that it left only then (`keptIndexes` `works`, `signal`); a kept index whose check the closing cut short is let go, not removed | the worker waited for its parts and its computed results, not for an index: it ended in the middle of the write, and the half-written folder stayed until a cleanup. Reads of a closed store fail, and the check took that for damage: a dataset closed soon after it was opened lost its kept index | finishing the index first (on a large file the worker, and the memory it holds, would stay for as long as that takes); a list of the runs on each reader object (an opening's runs begin under the reader that is then taken over, and were missed) |
+| 2026-12-25 | a piece of a kept gene index is made smaller only while that makes it quicker (`data/anndata/kept-column-index.js` `createPieceSize`): where one a quarter as large or smaller takes more than half as long, pieces are the larger size again and never smaller; none is less than half the one before, and the short last piece of an array makes none smaller | a write holds the reader's thread until the disk has answered, and a late answer comes as late for a byte as for a megabyte. Sized by time alone, a piece that waited made the next one smaller, which waited as long: with answers 400 ms late they were of 520 bytes, 3, and then 1 each, for an index of megabytes, and every gene read stood behind one of them for as long as the page was open. In Chromium with a storage 250 to 550 ms late, a differential expression was not done in two minutes | the fastest piece so far as the measure (where every answer is late, the first one included, pieces stay at some 5 KB; and a disk that is quick only at first keeps pieces that then take long); the exact size at once, not by halves (a storage late now and then, each write with a fixed cost of its own, still ended at 4, 34 and 97 bytes); a least size (a guess of what a disk takes); keeping the index only once no run reads (a run may take hours, and the page may close before) |
+| 2026-12-24 | no answer is told apart from "not here" wherever one kept thing is looked for, and whoever went on without it looks again (`utils/storage-wait.js` `answers`; "When the storage gives no answer") | a computed result an earlier visit kept was looked for while a slow disk kept the storage silent: it was shown as **not made yet** for the whole visit, and running it again was the only way to have it, with its bytes on the disk. A session file saved then left it out as if it were not kept | waiting longer for that one question (every opening on a hung storage would wait as long); asking again after a fixed time (asks a storage that is silent still, and too late one that is not) |
+| 2026-12-25 | what is known by the object a browser gives for its storage or its databases is in a `Map`, which holds the object (`utils/storage-wait.js` `budgets`, `kept/catalog.js`, `utils/indexed-db-store.js`, `transcode/space.js`) | WebKit collects `navigator.storage` once no code holds it and gives another object on the next read. A `WeakMap` by it was empty after a garbage collection, and the budget began anew: a silence was waited for again by each question, and a copy's reader no longer knew that its host may not be asked | a `WeakMap` (Chromium keeps the object, WebKit does not); a property set on the object (goes with it); the realm as the key (tests give each visit a storage of its own) |
 | 2026-12-23 | a file of the library that this browser has not kept (its storage refuses, or gives no answer yet) is held by the page until it has (`data/kept/library-files.js`), a downloaded one as a person's own; it is said as "downloaded", not "stored", and is kept once a storage that was silent answers | only a person's own file was held. One downloaded was nowhere after its run in a private window, on a full or a slow disk: the Run row went on saying "Up to 7 genes", as before a download, and each run downloaded the file again. What the page holds is asked first, so a silent storage is not waited for | holding every file for the page's life (kept, its bytes are read again in a moment); letting the control wait for the storage |
+| 2026-12-24 | a library file an earlier visit kept, looked for while the storage is silent, is said to be here once the storage answers; the read of one waits for the open's own answer (`catalog.lasts`) | the answer that came late went nowhere, so a form offered the download of a file that is here for as long as it was open; and once the open of the database had failed for its silence, each read of a file said "not here", so a person was told that their own file was gone | asking again on a timer: the answer comes by itself |
+| 2026-12-25 | a person's own library file opened on this page is read whatever the browser's storage does: where that gives no answer, it is read again from where it was opened (`data/library/store.js` `openedHere`), raw droplets from the person's disk. One an earlier visit kept is waited for by itself (`askOnPress`), whatever was silent before; where the storage gives none, that is what is said (`library-storage-silent`), and the form asks again once it has one | the budget is shared, and a storage that answers each question late spends it as a silent one does. The page lets go of its copy once the file is kept, so a form then said "Not raw droplets Cellucid can read" of a good file it had read a moment before, or "Not stored, and no connection", and Run was refused with the file at hand and no connection needed | a longer budget, or one a question for every read (a hung storage would hold up each opening); holding every kept file for the page's life (the droplets of many samples are large); a retry in the form |
 | 2026-12-23 | the dialog, the tips and the docs say that a browser removes what a site keeps by itself; a saved state no file holds says **Only in this browser**, with **Save to a file** beside it (`inFile`, `app/history/autosave.js`), in every browser alike; how the page asks for its code is unchanged | saved states and My datasets are nowhere else, and nothing said that Safari removes script-written storage once it has been used on seven days without a click, tap or key on the site, nor that Firefox in Strict can after 45 days ("What a browser removes by itself", below) | a reminder that comes up by itself; a branch for Safari; asking for `navigator.storage.persist()` unasked: a granted one does not stop Firefox's rule, WebKit's pages name it only for a disk that runs low and exempt only home screen web apps from the seven days, and Firefox asks the person; the startup code asked for later, which every visitor would wait for |
 
 ### Opening other formats
@@ -1627,14 +1680,10 @@ same. HTTP/2 was not measured.
   from that one request, and reads genes for a sample of them
   (`tests/browser/held-machine.spec.mjs`). The specs hold the link they plan
   on ({doc}`14_testing_ci_and_release_process`, `utils/machine.js`); the
-  app's pricing is as it was. Two cheaper remedies than a prior were seen and
-  not made: a read whose bytes the reader already holds could be priced as no
-  request; and a share's gene index kept under its own order could be looked
-  for before a sample is fitted (today only the sample's cell order is, so a
-  later visit that reads genes for a sample -- a slower link, a busier
-  machine -- indexes the matrix again instead of reading the index an earlier
-  visit kept for every cell: shown in Chromium with the decoding rate held
-  slow on the later visit only).
+  app's pricing is as it was. A cheaper remedy than a prior was seen and not
+  made: a read whose bytes the reader already holds could be priced as no
+  request. A later visit is not concerned where an earlier one kept the gene
+  index of every open cell (`everyGeneKept`).
 - **A later run of a measured analysis kind takes up to about two and a half
   times as long to its final result:** once an analysis kind's cost is
   measured (`progressive-cells.js` `AnalysisCostModel`, kept in memory and in

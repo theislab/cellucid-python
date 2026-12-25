@@ -144,7 +144,10 @@ Cells to open control, auto-fit), take the same rung (`blockRung`):
 - **a revisit keeps its rung**: the rung a gene index kept in this browser
   was built under (`kept-column-index.js`, filed by method, seed and `B`),
   whatever the link measures now; of several kept, the one holding most
-  cells. Another rung would open other cells and read them again;
+  cells. Another rung would open other cells and read them again. Where the
+  gene index of every open cell is kept in the order they open in without a
+  gene sample (file order; a share's own), they open in that order and no
+  sample is taken (`everyGeneKept`);
 - **a first visit chooses by request economics**: the lowest rung at or past
   `requests × loadedRoundTrip × rate / (connections × stored bytes a cell)`
   (`requests` what a block's first gene reads: the runs of its arrays' chunks

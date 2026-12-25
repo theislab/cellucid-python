@@ -23,7 +23,7 @@
 - Filters shows: `Showing 0 of N cells`.
 
 ```{figure} ../../../_static/screenshots/filtering/window-zero-visible-cells.png
-:alt: The whole window with a completely empty canvas after pressing Hide all in the clusters legend: every row unchecked and reading 0 of its count, and the Filters block reading Showing 0 of 3,696 cells above one clusters hiding row.
+:alt: The whole window with a completely empty canvas after pressing Hide all in the clusters legend: every row unchecked, and the Filters block reading Showing 0 of 3,696 cells above one clusters hiding row.
 :width: 1440px
 
 An empty canvas produced by pressing `Hide all`. This is a filter state, not a

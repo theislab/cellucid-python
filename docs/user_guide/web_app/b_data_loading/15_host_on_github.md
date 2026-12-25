@@ -128,15 +128,15 @@ anew at each visit. To share it, put the address in a Cellucid link (`gh:`
 before the short form; a Pages address URL-encoded):
 
 ```text
-https://www.cellucid.com/?data=gh:my-lab/atlas-data/atlas.zarr
-https://www.cellucid.com/?data=https%3A%2F%2Fmy-lab.github.io%2Fatlas-data%2Fatlas.zarr%2F
+https://app.cellucid.com/?data=gh:my-lab/atlas-data/atlas.zarr
+https://app.cellucid.com/?data=https%3A%2F%2Fmy-lab.github.io%2Fatlas-data%2Fatlas.zarr%2F
 ```
 
 To try one first: the reference repository publishes a 72-cell dataset as a
 Zarr folder,
-[`gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr`](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr),
+[`gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr`](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr),
 and the same dataset as one file,
-[`gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad`](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad).
+[`gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad`](https://app.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad).
 
 For several datasets in one repository, publish a dataset catalog
 (`datasets.json` beside the stores) and link its folder instead:

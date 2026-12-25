@@ -654,9 +654,9 @@ minutes (doublets 5.2 to 5.5), WebKit 10.5 and 12.2 (doublets 8.5 and 9.7), Fire
 
 | What | Code | Tests |
 | --- | --- | --- |
-| Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, part `suo`) |
+| Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, `suo`) |
 | The scale rows | `tests/browser/helpers/compute-run-measure.mjs` (`watchFrames`, `runMeasured`), `scripts/lib/browser-launch.mjs` | browser `compute-scale.spec` (alone set), `compute-run-measure-contract` |
-| The viewer job's four parts | `.github/workflows/test.yml` (`viewers`, `part: [1/2, 2/2, files, suo]`) | `browser-workflow-sharding-contract` |
+| The viewer job's parts | `.github/workflows/test.yml` (`viewers`: `specs`, `files` and `suo`, each in thirds) | `browser-workflow-sharding-contract` |
 
 (compute-record-workflow-agent-atlas)=
 ## Workflow 4: an agent clusters an atlas and shows it

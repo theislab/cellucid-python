@@ -9,7 +9,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _mcp_client import until
 from _refusals import refused
 from _serverless_viewer import serverless_viewer
 from _stand_in_server import StandInServer
@@ -29,6 +30,7 @@ from _viewer_channel_client import (
     hold_little_unread,
 )
 from _web_root import assert_shared_file
+from _web_site import LocalServer
 
 import cellucid._viewer_channel as channel
 import cellucid._websocket as websocket_module
@@ -453,9 +455,8 @@ def test_a_request_without_a_deadline_stays_answerable_until_cancelled(
     """``request.result(timeout=None)`` waits forever, so its request must too."""
     channel.register_event_callback(VIEWER_ID, VIEWER_TOKEN, lambda _event: None)
     channel.register_session_bundle_request(VIEWER_ID, VIEWER_TOKEN, REQUEST_ID, ttl_seconds=None)
-    now = time.monotonic()
-    # A day later another registration sweeps expired requests; this one is kept.
-    monkeypatch.setattr(channel.time, "monotonic", lambda: now + 86_400.0)
+    # Much later another registration sweeps expired requests; this one is kept.
+    monkeypatch.setattr(channel.time, "monotonic", lambda: 1e12)
     channel.register_session_bundle_request(VIEWER_ID, VIEWER_TOKEN, "other-request", ttl_seconds=60.0)
     assert (VIEWER_ID, REQUEST_ID) in channel._pending_session_bundle_requests
     channel.cancel_session_bundle_request(VIEWER_ID, VIEWER_TOKEN, REQUEST_ID)
@@ -512,10 +513,7 @@ def test_a_failing_viewer_hook_never_costs_the_notebook_the_event() -> None:
         target=lambda: waited.update(payload=viewer.wait_for_event("selection", timeout=10))
     )
     waiter.start()
-    deadline = time.monotonic() + 10
-    while not viewer._waiters and time.monotonic() < deadline:
-        time.sleep(0.001)
-    assert viewer._waiters, "wait_for_event registered its waiter"
+    until(lambda: viewer._waiters, "wait_for_event's waiter")
     with pytest.raises(RuntimeError) as raised:
         viewer._handle_frontend_message(
             {
@@ -685,12 +683,9 @@ def test_command_error_wakes_a_notebook_blocked_on_wait_for_event() -> None:
     waiter = threading.Thread(target=wait)
     waiter.start()
     try:
-        # `wait_for_event` returns the *next* matching event, so publish until
-        # the waiter has entered the wait rather than racing it once.
-        deadline = time.monotonic() + 10.0
-        while waiter.is_alive() and time.monotonic() < deadline:
-            viewer._handle_frontend_message(_command_error(viewer._viewer_id))
-            waiter.join(timeout=0.05)
+        # `wait_for_event` returns the *next* matching event: none is sent before it waits.
+        until(lambda: viewer._waiters, "wait_for_event's waiter")
+        viewer._handle_frontend_message(_command_error(viewer._viewer_id))
     finally:
         waiter.join(timeout=10.0)
 
@@ -729,16 +724,16 @@ def test_unhandled_command_error_is_printed_where_the_notebook_looks(
     # Named by the Python call that sent it, not by the wire type, and repeated
     # for every failure rather than deduplicated.
     assert captured.err == (
-        "[cellucid] viewer.highlight_cells(...) did not take effect in the viewer: "
+        "[Cellucid] viewer.highlight_cells(...) did not take effect in the viewer: "
         "There is no page \"Notebook\"\n"
-        "[cellucid] The viewer is unchanged. Handle this in code with "
+        "[Cellucid] The viewer is unchanged. Handle this in code with "
         "@viewer.on_command_error.\n"
-        "[cellucid] viewer.act(...) did not take effect in the viewer: "
+        "[Cellucid] viewer.act(...) did not take effect in the viewer: "
         'There is no field "CD8A" in obs\n'
-        "[cellucid] The viewer is unchanged. Handle this in code with "
+        "[Cellucid] The viewer is unchanged. Handle this in code with "
         "@viewer.on_command_error.\n"
-        "[cellucid] viewer.request_session() did not take effect in the viewer: no dataset\n"
-        "[cellucid] The viewer is unchanged. Handle this in code with "
+        "[Cellucid] viewer.request_session() did not take effect in the viewer: no dataset\n"
+        "[Cellucid] The viewer is unchanged. Handle this in code with "
         "@viewer.on_command_error.\n"
     )
     assert [entry["event"] for entry in observed] == [
@@ -773,9 +768,7 @@ def test_unhandled_command_error_is_printed_where_the_notebook_looks(
 
     waiting = threading.Thread(target=collect)
     waiting.start()
-    deadline = time.monotonic() + 10
-    while not waited._waiter.collected and time.monotonic() < deadline:
-        time.sleep(0.005)
+    until(lambda: waited._waiter.collected, "the call that waits for the answer")
     viewer._handle_frontend_message(_command_error(viewer._viewer_id, requestId=waited.request_id))
     waiting.join(10)
     assert [error.code for error in raised] == ["no-such-field"] and capsys.readouterr().err == ""
@@ -784,7 +777,7 @@ def test_unhandled_command_error_is_printed_where_the_notebook_looks(
     with pytest.raises(TimeoutError):
         given_up.result(timeout=0)
     viewer._handle_frontend_message(_command_error(viewer._viewer_id, requestId=given_up.request_id))
-    assert capsys.readouterr().err.startswith("[cellucid] viewer.color_by(...) did not take effect")
+    assert capsys.readouterr().err.startswith("[Cellucid] viewer.color_by(...) did not take effect")
 
 
 def test_a_refusal_is_said_once_by_the_cell_that_collects_it_else_by_the_next(
@@ -1207,10 +1200,7 @@ def test_a_waited_for_event_survives_any_burst_of_later_events() -> None:
 
     waiter = threading.Thread(target=wait)
     waiter.start()
-    deadline = time.monotonic() + 5.0
-    while not viewer._waiters and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert viewer._waiters
+    until(lambda: viewer._waiters, "wait_for_event's waiter")
     # The waiter is not woken until the whole burst is recorded.
     condition = viewer._event_cv
     notify_all = condition.notify_all
@@ -1228,14 +1218,6 @@ def test_a_waited_for_event_survives_any_burst_of_later_events() -> None:
 # =============================================================================
 # The WebSocket: handshake, authentication, commands, events, failures
 # =============================================================================
-
-
-def _wait_until(predicate: Any, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not predicate():
-        if time.monotonic() > deadline:
-            raise AssertionError("condition not reached in time")
-        time.sleep(0.005)
 
 
 @contextmanager
@@ -1379,7 +1361,7 @@ def test_a_page_of_another_release_ends_every_wait_with_what_to_update(schema: o
 
         worker = threading.Thread(target=wait)
         worker.start()
-        _wait_until(lambda: bool(viewer._waiters))
+        until(lambda: viewer._waiters, "the call that waits")
         page = FakeViewer(port)
         # Another release may say more in its hello than this one knows.
         page.send_json({**hello, "more": 1} if schema is None else {**hello, "schema": schema, "more": 1})
@@ -1408,7 +1390,7 @@ def test_a_socket_that_never_says_hello_is_closed_and_holds_no_thread(monkeypatc
     with _viewer_on_a_server() as (_viewer, _server, http_server, port):
         socket_ = FakeViewer(port)
         assert socket_.receive_close() == (1008, "No hello frame was received")
-        _wait_until(lambda: _open_connections(http_server) == 0)
+        until(lambda: _open_connections(http_server) == 0, "the end of the server's connections")
 
 
 def test_a_binary_first_frame_is_refused_from_its_header_unread(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1419,7 +1401,7 @@ def test_a_binary_first_frame_is_refused_from_its_header_unread(monkeypatch: pyt
         socket_ = FakeViewer(port)
         socket_.sock.sendall(struct.pack("!BBQ", 0x80 | BINARY, 0x80 | 127, 1 << 30) + b"\0" * 4 + b"x" * 64)
         assert socket_.receive_close() == (1008, "The first frame must be the text frame 'hello'")
-        _wait_until(lambda: _open_connections(http_server) == 0)
+        until(lambda: _open_connections(http_server) == 0, "the end of the server's connections")
 
 
 def test_a_hello_nested_past_the_interpreter_closes_the_channel_as_a_protocol_violation() -> None:
@@ -1534,7 +1516,7 @@ def test_a_body_frame_length_allocates_only_what_arrives() -> None:
             socket_.sock.sendall(struct.pack("!BBQ", 0x80 | BINARY, 0x80 | 127, claimed) + b"\0\0\0\0" + payload)
             time.sleep(0.3)
             socket_.sock.shutdown(socket_module.SHUT_WR)
-            _wait_until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token))
+            until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token), "the end of the viewer's channel")
             _current, peak = tracemalloc.get_traced_memory()
         finally:
             tracemalloc.stop()
@@ -1544,7 +1526,7 @@ def test_a_body_frame_length_allocates_only_what_arrives() -> None:
 def _ready_viewer_socket(viewer: jupyter.AnnDataViewer, port: int, n_obs: int) -> FakeViewer:
     socket_ = _connect(port, viewer)
     socket_.send_json({"type": "ready", "n_cells": n_obs, "n_obs": n_obs, "dimensions": 2})
-    _wait_until(lambda: viewer.state.ready is not None and viewer.state.ready["n_obs"] == n_obs)
+    until(lambda: viewer.state.ready is not None and viewer.state.ready["n_obs"] == n_obs, "the viewer's ready event")
     return socket_
 
 
@@ -1580,7 +1562,7 @@ def test_cells_and_bodies_past_the_dataset_are_refused_before_they_are_read() ->
         # Within the dataset, the same events arrive.
         socket_ = _ready_viewer_socket(viewer, port, 3)
         socket_.send_binary(binary_event({"type": "selection", "source": "lasso"}, struct.pack("<3I", 0, 1, 2)))
-        _wait_until(lambda: viewer.state.selection is not None)
+        until(lambda: viewer.state.selection is not None, "the selection")
         assert viewer.state.selection == {"cells": [0, 1, 2], "source": "lasso"}
 
 
@@ -1633,7 +1615,7 @@ def test_commands_sent_before_the_viewer_connects_arrive_in_order_once() -> None
         }
         # A reconnect gets only what was sent while it was away.
         socket_.sock.close()
-        _wait_until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token))
+        until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token), "the end of the viewer's channel")
         reset = viewer.camera_reset(view="View 1")
         again = _connect(port, viewer)
         assert again.receive_json()["requestId"] == reset.request_id
@@ -1671,9 +1653,7 @@ def test_events_reach_the_hooks_in_order_and_the_state() -> None:
         viewer.on_ready(readies.append)
         assert readies == [{"n_cells": 2, "n_obs": 2, "dimensions": 2}]
         socket_.send_json({"type": "ready", "n_cells": 2, "n_obs": 2, "dimensions": 3})
-        deadline = time.monotonic() + 5
-        while len(readies) < 2 and time.monotonic() < deadline:
-            time.sleep(0.01)
+        until(lambda: len(readies) == 2, "the second ready event")
         assert [event["dimensions"] for event in readies] == [2, 3]
 
 
@@ -1727,7 +1707,7 @@ def test_a_frame_that_breaks_the_protocol_closes_the_channel_without_a_hook(
             socket_.send_frame(opcode, payload)
         assert socket_.receive_close()[0] == code
         assert delivered == []
-        _wait_until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token))
+        until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token), "the end of the viewer's channel")
 
 
 def _open_connections(server: CellucidThreadingHTTPServer) -> int:
@@ -1774,7 +1754,7 @@ def test_a_closed_channel_ends_when_the_page_closes_its_side(
         time.sleep(0.2)
         assert _open_connections(http_server) == 1 + len(others)
         socket_.answer_close()
-        _wait_until(lambda: _open_connections(http_server) == len(others))
+        until(lambda: _open_connections(http_server) == len(others), "the end of the closed connection")
 
 
 @pytest.mark.parametrize("closed_by", ["its own thread", "another thread"])
@@ -1786,7 +1766,7 @@ def test_a_page_that_never_closes_its_side_is_cut_off_after_the_drain(
         socket_, code, others = _close_the_channel(port, viewer, closed_by)
         assert socket_.receive_close()[0] == code
         # The page keeps its socket open and says nothing.
-        _wait_until(lambda: _open_connections(http_server) == len(others))
+        until(lambda: _open_connections(http_server) == len(others), "the end of the closed connection")
 
 
 def test_stopping_the_server_closes_an_open_channel_going_away() -> None:
@@ -1795,7 +1775,7 @@ def test_stopping_the_server_closes_an_open_channel_going_away() -> None:
         server.stop()
         assert socket_.receive_close() == (1001, "The server stopped")
         socket_.answer_close()
-        _wait_until(lambda: _open_connections(http_server) == 0)
+        until(lambda: _open_connections(http_server) == 0, "the end of the server's connections")
 
 
 def test_an_unmasked_frame_is_a_protocol_error() -> None:
@@ -1811,7 +1791,7 @@ def test_a_socket_closed_mid_frame_frees_the_viewer_for_its_next_connection() ->
         frame = socket_.frame(BINARY, binary_event({"type": "selection", "source": "lasso"}, b"\0" * 4000))
         socket_.sock.sendall(frame[:1000])
         socket_.sock.close()
-        _wait_until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token))
+        until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token), "the end of the viewer's channel")
         assert viewer.state.selection is None
         reset = viewer.camera_reset(view="View 1")
         again = _connect(port, viewer)
@@ -1835,16 +1815,13 @@ def test_a_large_selection_arrives_whole_as_one_binary_frame() -> None:
     cells = np.arange(0, 6_000_000, 3, dtype="<u4")  # two million cells, 8 MB
     with _channel_viewer() as (viewer, port):
         socket_ = _connect(port, viewer)
-        started = time.perf_counter()
         socket_.send_binary(binary_event({"type": "selection", "source": "lasso"}, cells.tobytes()))
         event = viewer.wait_for_event("selection", timeout=30)
-        elapsed = time.perf_counter() - started
         assert event["source"] == "lasso"
         assert len(event["cells"]) == cells.size
         assert event["cells"][:3] == [0, 3, 6]
         assert event["cells"][-1] == int(cells[-1])
         assert viewer.state.selection is not None
-        print(f"[viewer channel] {cells.size:,} cells delivered in {elapsed * 1000:.0f} ms")
 
 
 def test_a_selection_fragmented_across_frames_is_read_as_one_message() -> None:
@@ -1858,7 +1835,7 @@ def test_a_selection_fragmented_across_frames_is_read_as_one_message() -> None:
             + socket_.frame(0x0, body[11:])
         )
         assert socket_.receive()[0] == 0xA
-        _wait_until(lambda: viewer.state.selection is not None)
+        until(lambda: viewer.state.selection is not None, "the selection")
         assert viewer.state.selection == {"cells": [1, 5, 9], "source": "knn"}
 
 
@@ -1879,7 +1856,7 @@ def test_a_session_request_streams_the_frame_to_a_file_once() -> None:
         # The request was consumed: a second copy is dropped and the channel stays.
         socket_.send_binary(binary_event({"type": "session_bundle", "requestId": request["requestId"]}, bundle))
         socket_.send_json({"type": "pong", "requestId": "after", "t": 1})
-        _wait_until(lambda: viewer.state.last_event_type == "pong")
+        until(lambda: viewer.state.last_event_type == "pong", "the pong")
         assert channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token)
         result[0].path.unlink()
 
@@ -1956,7 +1933,6 @@ def test_a_session_nested_past_the_reader_is_refused_in_a_sentence_and_leaves_no
         worker = threading.Thread(target=capture)
         worker.start()
         request = socket_.receive_json()
-        started = time.monotonic()
         socket_.send_binary(
             binary_event(
                 {"type": "session_bundle", "requestId": request["requestId"]},
@@ -1964,7 +1940,6 @@ def test_a_session_nested_past_the_reader_is_refused_in_a_sentence_and_leaves_no
             )
         )
         worker.join(timeout=10)
-        assert time.monotonic() - started < 5
         assert [getattr(error, "code", None) for error in failure] == ["session-too-deep"]
         assert viewer.state.command_error is not None
         assert viewer.state.command_error["code"] == "session-too-deep"
@@ -2080,10 +2055,10 @@ def test_a_session_bundle_cut_off_by_the_network_leaves_no_file(session_folder: 
         )
         socket_.sock.sendall(frame[: len(frame) // 2])
         # The bundle is being written to its file when the network drops.
-        _wait_until(lambda: set(session_folder.glob("cellucid-session-*")) != before)
+        until(lambda: set(session_folder.glob("cellucid-session-*")) != before, "the session file")
         socket_.sock.close()
-        _wait_until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token))
-        _wait_until(lambda: set(session_folder.glob("cellucid-session-*")) == before)
+        until(lambda: not channel.viewer_is_connected(viewer._viewer_id, viewer._viewer_token), "the end of the viewer's channel")
+        until(lambda: set(session_folder.glob("cellucid-session-*")) == before, "the session file's removal")
         # The wait ends with the viewer, at once, never with a bundle.
         viewer.stop()
         worker.join(timeout=5)
@@ -2376,7 +2351,7 @@ def test_a_session_named_by_its_web_address_is_downloaded_here_and_a_refusal_nev
         def log_message(self, *_args: object) -> None:
             pass
 
-    host = ThreadingHTTPServer(("127.0.0.1", 0), Host)
+    host = LocalServer(("127.0.0.1", 0), Host)
     threading.Thread(target=host.serve_forever, daemon=True).start()
     try:
         at = f"http://127.0.0.1:{host.server_port}"
@@ -2462,7 +2437,7 @@ def test_every_history_change_is_kept_and_reaches_the_hooks() -> None:
         socket_.send_json(change)
         moved = {**change, "kind": "moved", "head": "s2", "step": None, "branch": None}
         socket_.send_json(moved)
-        _wait_until(lambda: len(seen) == 2)
+        until(lambda: len(seen) == 2, "both events")
         assert seen == [{key: value for key, value in event.items() if key != "type"} for event in (change, moved)]
         history = viewer.history
         assert (history.id, history.head, history.branch) == ("t-1", "s2", None)

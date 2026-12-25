@@ -660,9 +660,9 @@ numbers, and no pane where a plot has none. A result whose values are not in
 this browser says **Not made yet** with **Make** instead. An agent reads the
 same numbers through `compute_result` (each plot’s table).
 
-```{figure} ../../../_static/screenshots/analysis/compute-qc-metrics-counts-against-genes.svg
-:alt: Placeholder for a screenshot of a QC metrics result's details on the 10k PBMC sample, its plot Total counts against genes with each cell colored by its mitochondrial share, Expand below it.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-qc-metrics-counts-against-genes.png
+:alt: A QC metrics result opened in Computed on the 10k PBMC sample: its plot Total counts against genes, each cell colored by its mitochondrial share, with Expand below it.
+:width: 448px
 
 QC metrics’ **Total counts against genes**, each cell colored by its
 mitochondrial share: the cells low on both axes and bright in color are the
@@ -961,8 +961,11 @@ cost, the download of its file's matrix counted); one a step of your history
 still names is **not made yet** from then on and is computed again, with the
 same values, the first time something reads it. When there is no room even
 so, the result is made, shown and usable like any other, and its card says
-**Held for this visit only**: a session file still saves it, and
-**Session › Stored › Manage…** is where to free room for the next one. A dataset
+**Held for this visit only** (its row, **this visit only**): a session file still saves it, and
+**Session › Stored › Manage…** is where to free room for the next one. A
+browser whose storage is slow to answer holds up no run: the row of a result
+it has not written yet reads **this visit only** until it has, and Cellucid asks
+before you leave the page meanwhile. A dataset
 whose file gives no version (for example a web address whose host says
 neither a date nor a strong `ETag` for it, so a later visit could not tell
 the same bytes from others) keeps its results for as long as it is open.
@@ -1119,9 +1122,9 @@ components of PCA. Turning off every embedding in Session › Data mapping
 returns a dataset to the empty view, and removing (or undoing) the only
 embedding of a file that stores none does too.
 
-```{figure} ../../../_static/screenshots/analysis/compute-empty-view.svg
-:alt: Placeholder for a screenshot of the empty view of the 10k PBMC sample just opened: the line No map yet with its Make a UMAP button and (i), and the sidebar's Analysis panel closed.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-empty-view.png
+:alt: The 10k PBMC sample just opened, a raw Cell Ranger file with no embedding: in the view the line No map yet with its Make a UMAP button and (i), and in the sidebar Map with the same button, and nothing to color by yet but the genes.
+:width: 1440px
 
 The 10k PBMC sample just opened: a raw Cell Ranger file, with no embedding.
 **Make a UMAP** opens UMAP, which computes what it needs first.
@@ -1419,9 +1422,9 @@ Practices’ rule as its chapter stood when it was read (its notebook of
 (2023); the full references are in the
 {ref}`method reference <compute-reference-qc-flags>`.
 
-```{figure} ../../../_static/screenshots/analysis/compute-qc-flags-thresholds.svg
-:alt: Placeholder for a screenshot of a QC flags result's details on the 10k PBMC sample: the plot Thresholds per sample, a histogram of log1p_total_counts with its lower and upper bounds dashed, and the Metric and Group picks above it.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-qc-flags-thresholds.png
+:alt: A QC flags result opened in Computed on the 10k PBMC sample: the plot Thresholds per sample, the histogram of log1p_total_counts with its lower and upper bounds dashed, and the Metric and Group picks above it.
+:width: 448px
 
 QC flags’ **Thresholds per sample**: one metric’s histogram in one sample,
 with the bounds a cell is flagged outside dashed.
@@ -1787,9 +1790,9 @@ et al. (2019) with Cleveland (1979)'s loess for seurat_v3, Satija et al.
 (2015) for seurat and Zheng et al. (2017) for cell_ranger; the full
 references are in the {ref}`method reference <compute-reference-highly-variable-genes>`.
 
-```{figure} ../../../_static/screenshots/analysis/compute-gene-selection-deviance.svg
-:alt: Placeholder for a screenshot of a gene selection result's details on the 10k PBMC sample: the plot Deviance of each gene, the binomial deviance of every gene in at least 20 cells against its rank, the 4,000 selected genes apart from the rest and the cut dashed.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-gene-selection-deviance.png
+:alt: A gene selection result opened in Computed on the 10k PBMC sample: the plot Deviance of each gene, the binomial deviance of every gene in at least 20 cells against its rank, the 4,000 selected apart from the rest and the cut dashed.
+:width: 448px
 
 The deviance of each gene against its rank, the selected genes apart and the
 last one selected dashed.
@@ -1875,9 +1878,9 @@ browser held about 3.5 GB at its highest.
 method; Lause, Berens & Kobak (2021) too for a run of Pearson residuals. The
 full references are in the {ref}`method reference <compute-reference-pca>`.
 
-```{figure} ../../../_static/screenshots/analysis/compute-pca-variance.svg
-:alt: Placeholder for a screenshot of a PCA result's details on the 10k PBMC sample: the plot Variance by component, a bar for each of the 50 components with the cumulative share as a line, the elbow and the components neighbors read marked.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-pca-variance.png
+:alt: A PCA result opened in Computed on the 10k PBMC sample: the plot Variance by component, a bar for each of the 50 components with the cumulative share as a line, the elbow marked.
+:width: 448px
 
 PCA’s **Variance by component**: the elbow where the variance flattens, and
 the components a neighbor graph computed from it reads.
@@ -3676,9 +3679,9 @@ price is asked until then. The **Root** control has three lines: its label
 with a word that says how the root is held, a field and a category, and two
 buttons.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.svg
-:alt: Placeholder for a screenshot of the Trajectory row open on DPT on the Pancreas sample at the narrowest sidebar: Root with the word Earliest cell, its field clusters and its category Ductal, Pick on the plot and By name under them, and the status line above Run.
-:width: 280px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.png
+:alt: The Trajectory row open on DPT on the Pancreas sample at the narrowest sidebar: Root with the word Earliest cell, its field clusters and its category Ductal, Pick on the plot and By name under them, and the status line First diffusion map above Run.
+:width: 488px
 
 The **Trajectory** row on DPT, its **Root** set to the Ductal cells of
 `clusters`: the earliest of them starts the order.
@@ -3708,9 +3711,9 @@ The **Trajectory** row on DPT, its **Root** set to the Ductal cells of
   the category list offers it last, under *This file*, as **The file's
   root**. The word says **File's root**.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-pick-armed.svg
-:alt: Placeholder for a screenshot of the pick armed: the pointer a crosshair over the Pancreas UMAP and the Root control's word Click a cell · Esc.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-pick-armed.png
+:alt: The pick armed: the pointer a crosshair over the Pancreas UMAP, and the Root control of the Trajectory row saying Click a cell · Esc.
+:width: 1440px
 
 A pick armed: a click on a cell takes it as the root, `Escape` cancels.
 ```
@@ -3722,9 +3725,9 @@ by the background, over a cell a filter hides too; figure export never draws
 it. A DPT result's root is ringed the same way while its details are open in
 the Computed list.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-marker.svg
-:alt: Placeholder for a screenshot of the root marker: a ring around one Ductal cell of the Pancreas UMAP.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-marker.png
+:alt: The root marker: a ring around the root cell, the earliest Ductal cell, among the Ductal cells of the Pancreas UMAP colored by clusters.
+:width: 280px
 
 The root marker, around the picked cell.
 ```

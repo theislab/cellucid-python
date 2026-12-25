@@ -112,7 +112,9 @@ disagrees replaces the row, it does not sit beside it.
    its bytes read whole, not streamed: it is below the 128 KiB from which
    Chromium keeps a streamed module for the next visit, and compiling it from
    the bytes took no longer than from the stream in Chromium, Firefox and
-   WebKit, cold and warm, within one timer step. It is built by
+   WebKit, cold and warm, within one timer step. It is made with the
+   constructor, on the thread that asked: no worker waits for a promise of the
+   engine's compiler ({ref}`decoders-no-compiler-promise`). It is built by
    `scripts/build-wasm-codecs.mjs` from the release tarballs pinned by SHA-256 with zig 0.13.0 (the build is byte-for-byte
    reproducible; `tests/wasm-codecs-contract.test.mjs` pins the module's
    digest and rebuilds it where the build cache holds the inputs), licenses
@@ -181,6 +183,7 @@ disagrees replaces the row, it does not sit beside it.
 | 2026-10-30 | Chromium starts Zstandard and Blosc from JavaScript; the probe counts its warm-up phase. | Same-tree A/B (10M CSR Zarr, first gene, JavaScript tree → WebAssembly): Chromium zstd 175–244 → 386–678 ms, bit-shuffled Blosc-LZ4 111–360 → 357–488; each worker compiles the module and a gene's few chunks never leave V8's baseline tier. LZ4 stays WebAssembly (319 → 196). A warmed benchmark (WebAssembly zstd 4,069 against 2,144 MB/s) would keep choosing it, hence the counted warm-up. | Naming the engine in the decision (the prior is only the start; the measurement decides). |
 | by 2026-11-12 | The platform's `DecompressionStream` is fed its input in 32 KiB slices. | WebKit's decompressor inflates whatever is written to it at once: a chunk written whole expanded a 60 MB bomb past its 1 KiB declared size. | Writing a chunk to the stream whole. |
 | by 2026-11-12 | No browser code calls `releaseLock()` on a stream reader. | WebKit (314030@main) runs the release's JavaScript while it holds a lock its garbage collector takes when it visits the reader; a collection that starts inside the release never finishes, and every later collection in the tab, the page's included, waits behind it. The inflation of a compressed chunk on the reader thread (`formats/io/inflate.js`) released its reader, so in WebKit a file could stay "Opening …" for good and the page then hung on close. | Releasing a reader's lock instead of reading it to its end or canceling it. |
+| 2026-12-25 | A WebAssembly module is made with `new WebAssembly.Module`, never by a promise (`wasm-module.js`) | A worker in WebKit can sleep on after the promise is kept, and a dataset's read with it ({ref}`decoders-no-compiler-promise`). The constructor takes no longer. The page makes its kernels (31 KB) the same way: every engine the app runs in allows that on the page for modules this small | `WebAssembly.compile`, `compileStreaming` and `instantiate` of bytes in the app |
 | — | Bytes become text in one place (`utils/byte-text.js` for hex, base64 and base64url, `utils/sha256.js` for SHA-256, the same digest in script where WebCrypto is absent). | A folder's identity, a kept store's directory, the AnnData copy's state digest and a sign-in's PKCE challenge each called `crypto.subtle.digest` themselves and failed on `http://<lan-address>`, which has no `crypto.subtle`; the hex and base64 writing was copied into eighteen modules (`tests/byte-text-contract.test.mjs`). | A digest called where it is wanted; the same writing copied per module. |
 | 2026-10-30 | A read's chunk is never checked against the reference; the measuring messages check each decoder. | A same-tree A/B: with Zstandard and Blosc on the same JavaScript decoders as the JavaScript tree, the first gene was still 5 to 10 ms slower: the check decoded the first chunk again with the cold WebAssembly reference. | A second decode on a read's path. |
 | 2026-12-07 | The Zarr v3 reader reads a record (structured) array whose `bytes` codec names no `endian` as little-endian; a number or a text of more than one byte with none is still refused when the store opens | zarr-python 3.1 wrote record arrays so (scanpy's `rank_genes_groups`) and reads them back little-endian; the reader refused the whole store at open on the first such array, so an anndata 0.12 store written on zarr 3.1 with marker genes did not open. The AnnData conformance corpus gained a second writer of the latest release (`anndata-0.12.19-zarr-3.1.4`), whose record arrays of `uns` are read field by field against what anndata read | Refusing every array with no `endian` (zarr-python refuses only the plain multi-byte ones) |
@@ -254,6 +257,37 @@ Firefox zstd 32 → 37 (105 → 97), bit shuffle 33 → 39 (95 → 103), Blosc-L
 27 → 33 (96 → 101), LZ4 46 → 35 (106 → 101). Zstandard and Blosc ran the same
 JavaScript decoders in both trees; the remaining 5 to 10 ms was the read
 path's check (decision above, removed; a later A/B confirms it).
+
+(decoders-no-compiler-promise)=
+### No promise of the engine's compiler is waited for
+
+`await WebAssembly.compile(bytes)` in a worker can stand still in WebKit after the module is compiled. The compiler's
+thread sets a timer in the worker's run loop; a loop that has just looked at its timers and is about to sleep did not
+hear of it ([WebKit bug 325822](https://bugs.webkit.org/show_bug.cgi?id=325822), mended on 14 December 2026), and the
+worker sleeps until something else wakes it: a message, or something the engine does for every worker by itself (the
+longest of fourteen such waits in the app was 29 s). A dataset's read stood still that long, with nothing said.
+
+A bare page, eight workers compiling again and again for 100 s, 4 processors, Playwright's builds on Linux. A worker that
+was silent for a second was sent an empty message, and every one went on at once:
+
+| What is waited for | Engine | Times | Stood still |
+|---|---|---|---|
+| `WebAssembly.compile`, the decoders | WebKit 2388 | 126,505 | 115 |
+| `WebAssembly.compile`, a module of 34 bytes | WebKit 2388 | 271,685 | 716 |
+| the same | WebKit 2413, with the mend | 16,252,621 | 0 |
+| `WebAssembly.compile`, the decoders | Chromium | 367,517 | 0 |
+| the same | Firefox, 60 s | 43,381 | 0 |
+| `new WebAssembly.Module`, the decoders | WebKit 2388 | 98,475 | 0 |
+| `WebAssembly.instantiate` of a compiled module, the kernels on a shared memory, their first instance / a further one | WebKit 2388 | 179,102 / 3,167,566 | 0 / 0 |
+
+Making the decoders in a new worker, ms, by the promise / by the constructor (the median of 60 workers one after another,
+and of 480 started eight at once):
+
+| Engine | One at a time | Eight at once |
+|---|---|---|
+| Chromium | 0.9 / 0.8 | 2.1 / 1.2 |
+| Firefox | 5.6 / 5.0 | 8.6 / 8.0 |
+| WebKit | 3.5 / 3.3 | 8.9 / 9.2 |
 
 ### Containers and streams
 

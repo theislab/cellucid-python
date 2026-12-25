@@ -13,11 +13,11 @@ involved.
 
 :::{important}
 Drive and OneDrive work only on a site registered with Google and Microsoft
-(an OAuth client, and for Google an API key). www.cellucid.com and a local
+(an OAuth client, and for Google an API key). app.cellucid.com and a local
 `cellucid serve` on port 8765 are registered. A copy of the app hosted
 anywhere else answers a Drive link with "Google Drive is not configured on
 this site yet", and a sign-in with "Signing in to Google / Microsoft is not
-configured on this site yet"; open the link on www.cellucid.com instead.
+configured on this site yet"; open the link on app.cellucid.com instead.
 :::
 
 ## At a glance
@@ -32,7 +32,7 @@ configured on this site yet"; open the link on www.cellucid.com instead.
 | How long the sign-in lasts | This tab, until it is closed; a Google sign-in needs one click to renew after about an hour | This tab, until it is closed; renewed without a click for 24 hours |
 
 Paste the file's share link into the **Link or server** bar of the Session
-panel, or open `https://www.cellucid.com/?data=<link>` ({doc}`14_open_from_link`).
+panel, or open `https://app.cellucid.com/?data=<link>` ({doc}`14_open_from_link`).
 
 ## Google Drive
 
@@ -140,7 +140,7 @@ there never counts as a stalled download.
 ### The Google sign-in window
 
 Google's sign-in and Google's file picker run in a window of Cellucid's own
-(`www.cellucid.com/assets/auth/google.html`), never in the page that shows
+(`app.cellucid.com/assets/auth/google.html`), never in the page that shows
 your data. The window signs in, shows the picker when the file needs it, hands
 the sign-in and your choice to the page that opened it, and closes.
 
@@ -172,7 +172,7 @@ the sign-in and your choice to the page that opened it, and closes.
   window from the embedded page, and Cellucid says so: "No sign-in window
   opened for Cellucid inside this page" or "Google's sign-in window did not
   reach Cellucid inside this page", each with "open Cellucid in its own tab,
-  such as www.cellucid.com".
+  such as app.cellucid.com".
 
 ### Google's limits on reads, and which version is read
 
@@ -302,7 +302,7 @@ for more.
 3. Share it with your collaborator's Google or Microsoft address (Drive: **Share**
    → add their address, role Viewer; OneDrive: **Share** → specific people).
 4. Send them the file's link, or a Cellucid link: open the file in Cellucid
-   yourself and use **Share** (the link is `www.cellucid.com/?data=gdrive:<id>`
+   yourself and use **Share** (the link is `app.cellucid.com/?data=gdrive:<id>`
    or `?data=onedrive:<drive>/<item>`).
 5. They open it, click **Sign in to Google** (then **Continue to Google** and
    **Select** in the window that opens) or **Sign in with Microsoft**, and see
@@ -350,8 +350,8 @@ nothing else about it.
   link" may carry (the page's address keeps it, so a reload opens the file;
   see {ref}`link-access-keys`).
 
-The privacy policy is at [www.cellucid.com/privacy.html](https://www.cellucid.com/privacy.html)
-and the terms of use at [www.cellucid.com/terms.html](https://www.cellucid.com/terms.html),
+The privacy policy is at [app.cellucid.com/privacy.html](https://app.cellucid.com/privacy.html)
+and the terms of use at [app.cellucid.com/terms.html](https://app.cellucid.com/terms.html),
 linked as **Privacy** and **Terms** at the foot of the sidebar.
 
 ## Why folders are refused
@@ -432,19 +432,19 @@ address, and accepts plain `http://` only for this computer.
 
 | Cellucid opened at | Google Drive | OneDrive |
 |---|---|---|
-| www.cellucid.com | Yes | Yes |
+| app.cellucid.com | Yes | Yes |
 | `cellucid serve` on its default port (`http://127.0.0.1:8765`, `http://localhost:8765`) | Yes | Yes |
 | `cellucid serve --port <another port>` | No: Cellucid says to start it without `--port` | Yes |
 | A browser-tab viewer from Python (`AnnDataViewer`), on 8765 unless another server holds it | On 8765, as `cellucid serve`; on another port Cellucid says to free 8765 | Yes |
-| A notebook widget (`show_anndata`, or `cellucid_view()` in an R notebook): the app at www.cellucid.com, inside the notebook's output | Yes, through [the Google sign-in window](#the-google-sign-in-window), unless the notebook's own page is cross-origin isolated; not yet tried with a real Google account | No where the notebook runs on this computer (`localhost`, `127.0.0.1`): Cellucid says to open it in its own tab. On a notebook served under a domain name the sign-in is offered, and Microsoft's return window says to open Cellucid in its own tab |
+| A notebook widget (`show_anndata`, or `cellucid_view()` in an R notebook): the app at app.cellucid.com, inside the notebook's output | Yes, through [the Google sign-in window](#the-google-sign-in-window), unless the notebook's own page is cross-origin isolated; not yet tried with a real Google account | No where the notebook runs on this computer (`localhost`, `127.0.0.1`): Cellucid says to open it in its own tab. On a notebook served under a domain name the sign-in is offered, and Microsoft's return window says to open Cellucid in its own tab |
 | Another computer's address (`cellucid serve --host 0.0.0.0`, `http://192.168.…`) | No | No: Cellucid says it needs `https://` or this computer's own address |
 | A browser-tab viewer reached through JupyterHub, a proxy, a remote server, any other site | No | No |
 
-Where a row says no, open the file on www.cellucid.com.
+Where a row says no, open the file on app.cellucid.com.
 
 Checked against Google and Microsoft from `http://127.0.0.1:8765`:
 public Drive files open with no sign-in, and Microsoft's sign-in page accepts
-all three addresses Cellucid returns to (`www.cellucid.com`, `127.0.0.1` and
+all three addresses Cellucid returns to (`app.cellucid.com`, `127.0.0.1` and
 `localhost`, on any port). With real accounts: a Google sign-in and Google's
 picker, while both still ran in the app's own page (a second Google account
 opened a file shared only with it: 3.3 MB in 20 requests after **Select**; a
@@ -456,7 +456,7 @@ and school accounts are not tested yet.
 The Google sign-in window is walked in Chromium, Firefox and WebKit against
 stand-ins for Google's sign-in, picker and Drive: on a page that is
 cross-origin isolated and on one that is not, and embedded in another site's
-page. Signing in through it with a real Google account, on www.cellucid.com
+page. Signing in through it with a real Google account, on app.cellucid.com
 and in a notebook widget, has not been done yet.
 
 ## Related pages

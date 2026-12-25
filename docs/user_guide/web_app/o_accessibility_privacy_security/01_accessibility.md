@@ -153,7 +153,8 @@ The simulation is meant to catch *obvious* issues quickly. It is not a substitut
 ## Contrast, theme, and background (low vision + print robustness)
 
 Cellucid lets you adjust:
-- **Theme** (light/dark UI)
+- **Theme** (the interface light, dark, or, with `System`, as your computer is set,
+  changing with it while the page is open)
 - **Viewer background** (plain white or black, grid, studio, or a painted look
   such as Atelier or Nebula). Every look keeps its large areas outside the
   lightness range of the category palettes, and with the system's *reduce
@@ -229,8 +230,7 @@ Who a key belongs to:
 
 - A key is the page's unless what has focus uses it itself: a text field types
   it (and keeps its own undo), a dropdown jumps to the option a typed letter
-  starts, and a menu, a list or a dialog keeps the keys pressed in it (the
-  start window included: `Escape` closes it).
+  starts, and a menu, a list or a dialog keeps the keys pressed in it.
 - A slider, a checkbox or a button leaves the letters to the page: after moving
   **Keyboard speed** or ticking a box, {kbd}`W` moves the camera at once. Undo
   and redo work from them too, since they have no undo of their own.
@@ -370,7 +370,7 @@ are safe to rely on:
   so **Show** reached with `Tab` is heard as "Show, UMAP computed". When
   **Forget** removes a request-spacing line, the focus goes on to the next
   control (**Details** in the Dataset box, **Cancel** while a dataset opens).
-- Every dialog (the start window, the license, a confirmation, Cite, Share, the
+- Every dialog (the license, a confirmation, Cite, Share, the
   history's dialogs, the community annotation dialogs) is the browser's own
   modal dialog: it takes focus, the page behind it is out of reach for the
   mouse, the keyboard and a screen reader, and the keys pressed in it never
@@ -415,7 +415,7 @@ What is **not** verified, and should not be assumed:
 - rendering progress (a long draw or a smoke build) is not announced.
 
 The site's short accessibility statement, with how to report a barrier, is
-[www.cellucid.com/accessibility.html](https://www.cellucid.com/accessibility.html),
+[app.cellucid.com/accessibility.html](https://app.cellucid.com/accessibility.html),
 linked as **Accessibility** at the foot of the sidebar.
 
 ---
@@ -505,12 +505,11 @@ Related:
 ### Symptom: “Keyboard shortcuts don’t work”
 
 **Likely causes (ordered):**
-1) The start window is still up. The keys pressed in a dialog stay in it;
-   `Escape` closes it.
-2) Keyboard focus is inside a text field or a dropdown (a dropdown's letters
+1) Keyboard focus is inside a text field or a dropdown (a dropdown's letters
    choose its options). A slider, a checkbox or a button does not hold the keys.
-3) Another modal dialog is open (export dialog, voting dialog, etc.).
-4) The app is embedded in an iframe that intercepts focus (notebook environments).
+2) A dialog is open (export dialog, voting dialog, etc.). The keys pressed in it
+   stay in it; `Escape` closes it.
+3) The app is embedded in an iframe that intercepts focus (notebook environments).
 
 **How to confirm**
 - Press `Escape` first, then press `?`.

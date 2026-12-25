@@ -14,10 +14,12 @@ import http.client
 import itertools
 import json
 import os
+import select
 import socket
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
@@ -103,7 +105,7 @@ def _anndata_server(**kwargs: object):
 def _a_day_older(folder: Path) -> None:
     """Every file of the folder as a start of two days ago wrote it."""
     for place in (folder / "files").iterdir():
-        os.utime(place, (time.time() - 2 * 24 * 3600,) * 2)
+        os.utime(place, (place.stat().st_mtime - 2 * 24 * 3600,) * 2)
 
 
 @pytest.mark.core
@@ -466,13 +468,77 @@ def test_a_source_that_compresses_nothing_is_kept_as_it_comes(site: WebSite, tmp
     assert file is not None and not file.gzipped and file.data == file.plain()
 
 
+class _Clock:
+    """The time of a start, in place of the computer's: it goes by what the start waits while the line stands still, and
+    by nothing else. A busy computer that holds the site or the start up is no silent line, however long it does.
+
+    ``files``, for a line that comes back when it is asked again: the clock stops once each of so many files has come or
+    was given up, so what the site takes to hear that it is asked again is on no clock."""
+
+    def __init__(self, site: WebSite, monkeypatch: pytest.MonkeyPatch, files: int | None = None) -> None:
+        self._site, self._files = site, files
+        self._waited, self._ended, self._one_at_a_time = 0.0, 0, threading.Lock()
+        file, silent, connect = web_cache._Source.file, web_cache._Source._silent, socket.create_connection
+
+        def came(source: web_cache._Source, asset: web_cache.WebAsset) -> web_cache.WebFile:
+            found = file(source, asset)
+            self._one_ended()
+            return found
+
+        def given_up(source: web_cache._Source) -> TimeoutError:
+            self._one_ended()
+            return silent(source)
+
+        def connected(address: tuple[str, int], timeout: float, source_address: None = None) -> _Line:
+            line = _Line(fileno=connect(address, None, source_address).detach())
+            line.settimeout(timeout)
+            line.clock = self
+            return line
+
+        monkeypatch.setattr(web_cache, "time", self)
+        monkeypatch.setattr(web_cache._Source, "file", came)
+        monkeypatch.setattr(web_cache._Source, "_silent", given_up)
+        monkeypatch.setattr(socket, "create_connection", connected)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(time, name)
+
+    def _one_ended(self) -> None:
+        with self._one_at_a_time:
+            self._ended += 1
+
+    def monotonic(self) -> float:
+        return self._waited
+
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+        with self._one_at_a_time:
+            if self._site.still and (self._files is None or self._ended < self._files):
+                self._waited += seconds
+
+
+class _Line(socket.socket):
+    """A connection that waits for the site on a start's clock."""
+
+    clock: _Clock
+
+    def recv_into(self, *args: object) -> int:
+        begun = self.clock.monotonic()
+        while not select.select([self], [], [], 0)[0]:
+            if self.clock.monotonic() - begun >= self.gettimeout():
+                raise TimeoutError("timed out")
+            self.clock.sleep(0.005)
+        return super().recv_into(*args)
+
+
 # What the line brings before it stands still or is cut: the two lists, and one file of the four that follow.
 @pytest.mark.parametrize("shown", [True, False])
 def test_a_line_that_stands_still_and_comes_back_is_used(
     site: WebSite, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, shown: bool
 ) -> None:
     site.publish(BUILD, offline=NEEDED, still=3, back=True)
-    # What comes is written among what is told, each whole: a busy computer may make a standstill of its own.
+    _Clock(site, monkeypatch, files=len([OFFLINE, "index.html", *NEEDED]))
+    # What comes is written among what is told, each whole: a busy computer may read it late, and the wait begins anew.
     came, tell, one_at_a_time = web_cache._Source._came, web_cache._Source._tell, threading.Lock()
 
     def written(source: web_cache._Source, path: str, size: int) -> None:
@@ -503,17 +569,18 @@ def test_a_line_that_stands_still_and_comes_back_is_used(
     "line", [{"still": 3}, {"cut": {"assets/app.0123.js": 20}}], ids=["silent for good", "always cut at one place"]
 )
 def test_a_line_that_brings_nothing_more_ends_the_start_and_the_next_one_goes_on(
-    site: WebSite, tmp_path: Path, line: dict[str, object]
+    site: WebSite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: dict[str, object]
 ) -> None:
     folder = tmp_path / "web"
+    _Clock(site, monkeypatch)
     site.publish(BUILD, offline=NEEDED, **line)
-    began = time.monotonic()
     with refused("web-app-unavailable") as refusal:
         web_cache.ensure_web_ui_cached(cache_dir=folder, source_url=site.url, show_progress=False, timeout=0.6)
-    assert time.monotonic() - began < 6
     # Said as it is: what is here, and that a start goes on from it. The computer is connected.
     here = sum((folder / "files" / f"{_digest(site.files()[0][path])}{end}").exists() for path in (OFFLINE, "index.html", *NEEDED) for end in ("", ".gz"))
     assert 0 < here < 5
+    # Every round but the last brought a file, or more of one than those before it.
+    assert max(Counter(path for path, _ in site.asked).values()) <= here + 2
     said = str(refusal.value)
     assert web_cache.WEB_APP_PART_KEPT.format(cache_dir=folder, files=here, all=5) in said
     assert said.endswith(web_cache.WEB_APP_GO_ON)
@@ -659,7 +726,7 @@ def test_a_slash_at_the_end_of_the_source_url_changes_nothing() -> None:
     [
         "http://viewer.example",
         "http://viewer.example:8080",
-        "http://www.cellucid.com",
+        "http://app.cellucid.com",
         "http://192.168.1.10:4173",
         "http://0.0.0.0:4173",
         # Neither of these is loopback; only an exact match may be exempt.
@@ -700,7 +767,7 @@ def test_plaintext_http_web_source_is_refused_for_non_loopback_hosts(
         "http://LOCALHOST:4173",
         "http://[::1]:4173",
         "https://viewer.example",
-        "https://www.cellucid.com",
+        "https://app.cellucid.com",
     ],
 )
 def test_loopback_http_and_any_https_web_source_stay_accepted(source_url: str) -> None:

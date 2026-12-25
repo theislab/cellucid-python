@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import struct
 import threading
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -23,6 +22,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _mcp_client import until
 from _refusals import refused
 
 from cellucid._viewer_channel import PROTOCOL_SCHEMA
@@ -71,13 +71,9 @@ class Page:
         self.post({"t": "binary", "s": 0, "last": True}, [frame])
 
 
-def _settle(predicate, timeout: float = 5.0) -> None:
+def _settle(predicate) -> None:
     """Between cells: the kernel has read what the page sent."""
-    deadline = time.monotonic() + timeout
-    while not predicate():
-        if time.monotonic() > deadline:
-            raise AssertionError("the widget did not take the page's messages")
-        time.sleep(0.01)
+    until(predicate, "what the page sent")
 
 
 @contextmanager

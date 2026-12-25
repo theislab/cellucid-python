@@ -368,8 +368,8 @@ agents alike):
   draws each cell) or does not classify at all, with one sentence;
 - refuses a picture of a plot (`analysis.picture`, a summary read said for its
   reader) before it is drawn when its marks are single cells: an analysis's
-  marks are its plot type's (`marksOf`), a diagnostic's its builder's
-  (`DIAGNOSTIC_BUILDERS[id].marks`), both known before any value is read; a
+  marks are its plot type's (`marksOf`), a diagnostic's said beside its builder
+  (`DIAGNOSTIC_MARKS[id].marks`), both known before any value is read; a
   picture of groups is sent with its image (`picturesSent` in
   `toolResultOf`), and its `of` names what it was drawn of, so a picture of
   groups an agent shaped is refused like any summary of them;
@@ -579,7 +579,7 @@ holds every route, the connection flow and the security model.
 | `tests/browser/agent-chat.spec.mjs`, `agent-chat-features.spec.mjs`, `agent-chat-escaping.spec.mjs`, `agent-chat-interrupted.spec.mjs`, `agent-card-moot.spec.mjs`, `agent-connect.spec.mjs` | The chat bar and the connector on a page, with a scripted model and a played relay |
 | `tests/browser/agent-data-guard.spec.mjs` | Every read walked with the switch on (three engines); the notice, the selection chip, a question's choices |
 | `tests/browser/agent-matrix.spec.mjs` | Either way in alone, both at once, one failing (the scripted model, a played Anthropic API, a played relay) |
-| `tests/browser-specs-hold-tests-contract.test.mjs` | Every browser spec file holds tests Playwright lists (a spec cut to its imports once lost thirteen tests while the run stayed green) |
+| `tests/browser-listings-contract.test.mjs` | Every browser spec file holds tests Playwright lists (a spec cut to its imports once lost thirteen tests while the run stayed green) |
 | `tests/browser/live-agents/` (`npm run test:live-agents`) | Real providers, local only, with the developer's keys (the environment's `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, else `CELLUCID_AGENT_ENV` or the checkout's `.env`); never in CI. `byok.spec.mjs` in every engine, `every-action.spec.mjs` (each action asked of the newest Claude Haiku: it must run, or be refused only with the exact code of a fact of the fixture, `FIXTURE_FACTS`; the turn undone restores the state; `CELLUCID_SWEEP_ACTIONS` runs named actions only), `showcase.spec.mjs`, `robustness.spec.mjs`, `undo-own.spec.mjs`, and `injection.spec.mjs` (a category named like an instruction, read as data by a real model) |
 
 Next: {doc}`31_local_agent_connection` (the local way in).

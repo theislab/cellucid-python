@@ -105,7 +105,7 @@ installed from GitHub.
 
 Try the web app (no setup):
 
-1. Open [cellucid.com](https://www.cellucid.com)
+1. Open [cellucid.com](https://app.cellucid.com)
 2. Open a dataset file or folder: an `.h5ad`, a Zarr store (folder or
    `.zarr.zip`), an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a
    SpatialData store, a MatrixMarket folder, or an `.rds`/`.rda`
@@ -135,7 +135,7 @@ In a notebook the viewer is a widget (`cellucid.Widget`, an anywidget) that
 reaches the kernel through the notebook's own connection, so hooks, commands
 and the data need no port or proxy: JupyterLab (tested end to end), Notebook
 7, VS Code, Google Colab, marimo and Databricks, local or remote. The browser
-loads the app from www.cellucid.com. `AnnDataViewer` is the same API in a
+loads the app from app.cellucid.com. `AnnDataViewer` is the same API in a
 browser tab of its own (a script, an SSH tunnel).
 
 Then work in the viewer and, in the next cell, bring it all back:
@@ -193,7 +193,7 @@ matrix, gene-major, with the layers you name (`layers=["spliced", "unspliced"]`)
 - [Python package guide](https://docs.cellucid.com/en/latest/user_guide/python_package/index.html)
   and [notebook tutorials](https://docs.cellucid.com/en/latest/user_guide/python_package/f_notebooks_tutorials/index.html)
 - [Complete Cellucid documentation](https://docs.cellucid.com/en/latest/)
-- [Live web application](https://www.cellucid.com) and
+- [Live web application](https://app.cellucid.com) and
   [web viewer source](https://github.com/theislab/cellucid)
 - [R package](https://github.com/theislab/cellucid-r)
 - [Official public demo datasets](https://github.com/theislab/cellucid-datasets)

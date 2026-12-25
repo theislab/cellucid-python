@@ -47,6 +47,15 @@ R CMD build .
 NOT_CRAN=true R CMD check --as-cran cellucid_<version>.tar.gz
 ```
 
+Its log of the tests, `cellucid.Rcheck/tests/testthat.Rout`, names each test file
+as it starts, so where R crashes the last one named is where, and says before the
+results what each took: the seconds by the clock and those of the
+processor (of R and of the programs it started, which Windows does not tell),
+the longest waits first. A file whose first number is much the longer waits, for
+a timer, an answer or a program. Every job on GitHub that runs every test prints
+the log ("Show testthat output"), so a file that waits on one system alone
+shows beside the others.
+
 ### What CRAN runs
 
 `tests/testthat.R` runs every test where `NOT_CRAN` is `true`, and otherwise the
@@ -80,9 +89,16 @@ Bioconductor 3.23, for R 4.6), through `Rarr`.
 
 The MCP tests wait for the server's start and its end on those events alone,
 never on a clock: they are R's start, its package load and its teardown, as
-long as the computer makes them (a busy one can take over a minute). The
-other waits are bounded by what the test sends, and their deadline only
-turns a hang into a failure.
+long as the computer makes them (a busy one can take over a minute). Every
+other wait is `run_loop_until()` (`helper-viewer.R`), whose one deadline,
+`patience`, only turns a hang into a failure. It hears of the server's work at once,
+and asks for an answer after a tenth of a millisecond, then after twice as long each time, up to 10 ms
+([why](../../web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/02_waiting_and_fixed_device.md#testing-r-loop-asks-soon)). No test reads a clock or compares a
+time: it counts the work, or gives the code a clock of its own, and
+`test-current-contract.R` refuses a file that does otherwise.
+
+A test asks a Python script with `python_answer()` (`helper-objects.R`), which
+takes its standard output alone: what a package says as Python ends is no answer.
 
 ### The anndata round trip
 
@@ -196,7 +212,7 @@ Python's `show_anndata()` serve, with the same `CELLUCID_PYTHON`.
 | `test-served-priority.R` | The store `cellucid_view()` and `cellucid_serve()` serve holds its cells in priority order, the arrays `cellucid_prepare()` writes; each cell keeps its original position; the expression matrix and the neighbor graph are served in priority order without a copy |
 | `test-served-layout-progress.R` | A served expression matrix laid out gene-major in the background on every core: a chunk asked for before the layout ends is made from its progress (values already laid out copied, only the rest passed over), counted, never timed. |
 | `test-gene-sample.R` | The gene sample as R reads it: a session's `genes` record and the `color_by` event's `cells_read`, checked as the web app and cellucid-python check them. |
-| `test-mcp.R` | `cellucid_mcp()`: `inst/mcp_tools.json` byte for byte the web repository's `tests/fixtures/mcp-tools.json` (the web connector's list for this package's catalog), the shared fixtures `local_agents.json` (byte for byte cellucid-python's; its `exchanges` are messages with the whole answer both packages give) and `find_tools.json` (byte for byte cellucid's `find-tools.json`: which tools a request finds, and what a call by name is read as), the agent commands and events, a viewer's agent port, its publication (nothing written until the server turned agent access on) and endpoint, and the server over stdio against a fake page (initialize, lists, calls, errors, cancellation, the person asked in the app, a tool list that never changes, a viewer it opens itself); and cellucid-python's `cellucid mcp` driving an R viewer. On Windows CI too (the stdin code). |
+| `test-mcp.R` | `cellucid_mcp()`: `inst/mcp_tools.json` byte for byte the web repository's `tests/fixtures/mcp-tools.json` (the web connector's list for this package's catalog), the shared fixtures `local_agents.json` (byte for byte cellucid-python's; its `exchanges` are messages with the whole answer both packages give) and `find_tools.json` (byte for byte `cellucid`'s `find-tools.json`: which tools a request finds, and what a call by name is read as), the agent commands and events, a viewer's agent port, its publication (nothing written until the server turned agent access on) and endpoint, and the server over stdio against a fake page (initialize, lists, calls, errors, cancellation, the person asked in the app, a tool list that never changes, a viewer it opens itself); and cellucid-python's `cellucid mcp` driving an R viewer. On Windows CI too (the stdin code). |
 | `test-user-filespace.R` | Nothing R CMD check runs writes in the user's home or user folders (the CRAN Repository Policy): every help page's examples (`\donttest` included), every vignette's code and a viewer started with its defaults run in a child R whose `HOME` (and Windows profile folders) is an empty folder of the test's, with the XDG folders, R's user folders and `CELLUCID_AGENTS_DIR` unset; anything left there fails the test, named |
 | `test-served-cross-language.R` | The same object served by R and by Python holds the same bytes in every array both serve, metadata and every chunk, with float64 values, stored zeros and duplicate coordinates stored alike (`CELLUCID_PYTHON`) |
 | `test-count-noun-agreement.R` | A count and its noun agree in every message: `.plural()`, and the package's parsed sources refused where a plural noun follows a count |
@@ -224,11 +240,36 @@ it, stopped when the calling test ends.
 ## CI
 
 `.github/workflows/R-CMD-check.yaml` runs `R CMD check --as-cran` with every
-test (`NOT_CRAN=true`) for every push and pull request to `main`: on Ubuntu with
-R 4.1, 4.2, 4.3, oldrel-1, release and devel, and on macOS and Windows with R
-4.1 and release. One more job, `as-cran`, runs `tools/check-cran.R` on Windows
+test (`NOT_CRAN=true`) for every push and pull request to `main`, once a night
+(02:17 UTC, after cellucid-python's) and by hand (**Actions** → **R-CMD-check** → **Run workflow**): on
+Ubuntu with R 4.1, 4.2, 4.3, oldrel-1, release and devel, and on macOS and
+Windows with R 4.1 and release. A push leaves out macOS with R 4.1, which
+Windows checks with the same packages: GitHub gives the organization five Macs
+at once, and the web app, pushed with the packages, needs them
+([the web app's decision
+record](../../web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/04_build_code_cache_and_tools.md#testing-siblings-one-mac-a-push)).
+A newer push ends the older one's run (`cancelled`, not passed). One more job,
+`as-cran`, runs `tools/check-cran.R` on Windows
 at the current release, with no sibling checkout and no Python, so a set of
-tests too slow for CRAN fails there first. Every other job
+tests too slow for CRAN fails there first.
+
+(r-second-tries)=
+**In the jobs that run every test a failed test runs again.** Their check has
+`CELLUCID_SECOND_TRIES=1`, and `tests/testthat.R` then hands what failed to
+`tests/testthat/second-tries.R`: the files of the failed tests run again, alone, in one
+new R process, up to twice. The job is red if one of the tests passed in none of its runs.
+One that did pass is **unstable**: the job stays green, and the run's last job names the
+test with its first error in the summary. Nothing but a failed test is tried again. An R
+that ended amid a test, a file that cannot be read and code that fails outside a test are
+red at once, and the failed tests beside them stay red. Without the variable the first
+failure is red: on your own computer, on CRAN, in the job `as-cran`, whose
+`tools/check-cran.R` unsets it, and in `release.yaml`. An unstable test is a defect that a
+slow moment shows, so before a push read
+`python3 scripts/list-unstable-tests.py --repository cellucid-r` (in `cellucid`), which
+lists them over the newest runs
+([why](../../web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/02_waiting_and_fixed_device.md#testing-r-failed-test-runs-again)).
+
+Every job but `as-cran`
 installs all suggested packages (SeuratObject, SingleCellExperiment and the
 other Bioconductor ones) except three: one Ubuntu job with none of them, one
 with SeuratObject 4.1.4, and the macOS and Windows R 4.1 jobs, which check with
@@ -348,6 +389,10 @@ failed a job is covered by a test a local run reaches:
 - **cellucid-python's `main` behind.** The job installs cellucid-python's
   `main`, so a change to what both packages write or serve is pushed to
   cellucid-python first (above).
+- **The person's language.** On Linux `tolower("I")` is "ı" in a Turkish session, and
+  `sort()` puts "ch" after "h" in a Czech one. The package changes case with
+  `.lower()` and `.upper()` (`R/encoding.R`), which `test-current-contract.R` holds
+  it to, and sorts what it writes with `method = "radix"`.
 - **The site's contract.** `.github/scripts/validate-pkgdown.R` (every vignette
   and help page indexed once in `_pkgdown.yml`) gates the site's build
   (`pkgdown.yaml`); the suite runs the same script

@@ -24,10 +24,12 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
+from functools import cache
 from http import HTTPStatus
 from http.server import HTTPServer as _StandardHTTPServer
+from importlib import resources
 from pathlib import Path
-from socketserver import ThreadingMixIn
+from socketserver import TCPServer, ThreadingMixIn
 from typing import TYPE_CHECKING, Any, BinaryIO, NoReturn, cast
 from urllib.parse import unquote, urlparse
 
@@ -43,9 +45,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("cellucid.server")
 
-# The origins the hosted app is served from, which may read a server's data
-# across origins (CORS): the canonical one and the bare apex, nothing else.
-HOSTED_APP_ORIGINS = frozenset({CELLUCID_WEB_URL, "https://cellucid.com"})
+# The one origin the hosted app is served from, which may read a server's data
+# across origins (CORS).
+HOSTED_APP_ORIGINS = frozenset({CELLUCID_WEB_URL})
 #: The header of an answer that refuses a request by a rule of this server:
 #: the rule's code, as the error a caller of the package meets has it
 #: (``viewer-layout-failed``). The body is the sentence for the person. The
@@ -86,6 +88,24 @@ def is_server_route(path: str) -> bool:
 
 _EXCLUSIVE_ADDRESS_USE: int | None = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
 
+@cache
+def _refused_ports() -> tuple[frozenset[int], str]:
+    """``browser_refused_ports.json``, the web app's list (a shared file): the ports, and what is said of one."""
+    document = json.loads(resources.files("cellucid").joinpath("browser_refused_ports.json").read_text(encoding="utf-8"))
+    return frozenset(document["ports"]), document["notice"]
+
+
+def browsers_refuse(port: int) -> bool:
+    """Whether browsers refuse ``port``, whoever listens there. Linux and
+    macOS give a free port above all of these, Windows any from the first it
+    is set to."""
+    return port in _refused_ports()[0]
+
+
+def refused_port_notice(port: int) -> str:
+    """What is said of a refused port that a person chose: it is served, since a tunnel from another port reaches it."""
+    return _refused_ports()[1].format(port=port)
+
 
 class CellucidHTTPServer(_StandardHTTPServer):
     """Own a listening port deterministically on every supported platform.
@@ -96,19 +116,44 @@ class CellucidHTTPServer(_StandardHTTPServer):
     can bind the same live address, after which connection routing is
     indeterminate. Windows instead provides ``SO_EXCLUSIVEADDRUSE`` for server
     sockets that must reject an occupied port and prevent later port hijacking.
+
+    It starts without asking the network anything. The standard library's looks
+    up the name of the address it bound, and where nobody answers for that (a
+    Mac on a VPN, behind a firewall or with no network) a start would wait for
+    the lookup to give up, half a minute later.
+
+    Asked for any free port (0), it takes one that browsers open. A port
+    asked for by its number is that port, whichever it is: a tunnel from
+    another port still reaches it (:func:`refused_port_notice` says so).
     """
 
     allow_reuse_address = _EXCLUSIVE_ADDRESS_USE is None
     allow_reuse_port = False
 
     def server_bind(self) -> None:
-        if _EXCLUSIVE_ADDRESS_USE is not None:
-            self.socket.setsockopt(
-                socket.SOL_SOCKET,
-                _EXCLUSIVE_ADDRESS_USE,
-                1,
-            )
-        super().server_bind()
+        asked = self.server_address
+        refused: list[socket.socket] = []
+        try:
+            while True:
+                if _EXCLUSIVE_ADDRESS_USE is not None:
+                    self.socket.setsockopt(
+                        socket.SOL_SOCKET,
+                        _EXCLUSIVE_ADDRESS_USE,
+                        1,
+                    )
+                TCPServer.server_bind(self)
+                if asked[1] != 0 or not browsers_refuse(self.server_address[1]):
+                    break
+                # Held until another is bound, so that the system does not give it again.
+                refused.append(self.socket)
+                self.socket = socket.socket(self.address_family, self.socket_type)
+                self.server_address = asked
+        finally:
+            for held in refused:
+                held.close()
+        # What ``HTTPServer`` tells of itself, here the address it has, not a name looked up for it.
+        address, self.server_port = self.server_address[:2]
+        self.server_name = str(address)
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """Report a request failure, except a client that simply went away.
@@ -344,7 +389,7 @@ def print_server_banner(
     about which interfaces accept connections, and no browser can open it.
     """
     console_print(f"\n{'═' * 60}")
-    console_print("  CELLUCID SERVER RUNNING")
+    console_print("  Cellucid server running")
     console_print(f"{'═' * 60}")
     console_print()
     console_print(f"  Local URL:    {url}")

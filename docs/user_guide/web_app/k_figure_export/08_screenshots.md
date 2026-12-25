@@ -65,7 +65,7 @@ a multi-file request downloads once as a ZIP containing the native files.
 ## When the app refuses
 
 ```{figure} ../../../_static/screenshots/figure_export/read-export-blocked-dialog.png
-:alt: The Export blocked dialog over the app in Volumetric smoke cloud mode: "Cellucid will not create an export that differs from the active view", The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.
+:alt: The Export blocked dialog over the app in Volumetric smoke cloud mode with the download set to SVG in Full vector: "Cellucid will not create an export that differs from the active view", The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.
 :width: 1440px
 
 Pressing **Export** in the Volumetric smoke cloud mode with an SVG of circles

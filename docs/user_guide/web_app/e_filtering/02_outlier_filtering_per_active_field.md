@@ -77,17 +77,16 @@ at `100%`, which means no outlier filtering at all.
 :width: 1440px
 
 **At `100%`** — no filtering. Note the loose points drifting between the
-colored groups, and the legend counts: Alpha 481, Ductal 916, Pre-endocrine
-592.
+colored groups. A legend row says its count when you point at it: Alpha 481,
+Ductal 916, Pre-endocrine 592.
 ```
 
 ```{figure} ../../../_static/screenshots/filtering/window-outlier-95-applied.png
-:alt: The same window with the Outlier filter at 95 percent: fewer scattered cells between the clusters, every legend count reduced, and the Filters block reading Showing 3,506 of 3,696 cells, its clusters: outlier ≤ 95% row cut off at the bottom edge.
+:alt: The same window with the Outlier filter at 95 percent: fewer scattered cells between the clusters, and the Filters block reading Showing 3,506 of 3,696 cells above one clusters: outlier ≤ 95% row.
 :width: 1440px
 
 **At `95%`** — the same camera, the same coloring, 190 fewer cells drawn.
-Every category has lost roughly its own top 5% (point at its legend row for
-the count): Alpha 481 → 456, Ductal 916 → 870, Pre-endocrine 592 → 562. That per-category proportionality is the
+Every category has lost roughly its own top 5%: Alpha 481 → 456, Ductal 916 → 870, Pre-endocrine 592 → 562. That per-category proportionality is the
 signature of this filter, and it is what distinguishes it from a global
 threshold.
 ```

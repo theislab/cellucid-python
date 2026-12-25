@@ -86,10 +86,10 @@ Notebook widget (show_anndata):
 
 Python kernel ◀── the notebook's own connection (comm) ──▶ widget output
    │  reads (Range) answered                               │ frames the app from
-   │  one viewer channel: commands ⇄ events                ▼ https://www.cellucid.com
+   │  one viewer channel: commands ⇄ events                ▼ https://app.cellucid.com
                                                         Cellucid web app
 
-Browser tab (AnnDataViewer, serve_anndata, cellucid serve):
+Browser tab (AnnDataViewer, serve_anndata, "cellucid serve"):
 
 Python ──starts──▶ Local Cellucid HTTP server ◀── fetch() (Range) ── Cellucid web app
                           ▲                                            (browser tab)
@@ -114,7 +114,7 @@ folder, a MatrixMarket folder, an `.rds`/`.rda`).
    priority order made as they are asked for (a MuData object as a MuData
    store, the same way). No server is started.
 2) The widget shows the app (loaded by the browser from
-   `https://www.cellucid.com`); the app's own reader reads the data itself
+   `https://app.cellucid.com`); the app's own reader reads the data itself
    through the widget: in place with range requests where the format allows
    it (only the bytes a view needs are transferred), once from the start for
    an R object or a MatrixMarket folder. Python computes nothing per request.
@@ -221,16 +221,16 @@ This one in depth: {doc}`../e_jupyter_hooks/11_session_bundles_apply_session_to_
 
 No. In notebook and server modes the dataset is read from your Python
 process by the app running in your own browser. In a notebook the browser
-loads the app's code from `https://www.cellucid.com`; a browser-tab server
+loads the app's code from `https://app.cellucid.com`; a browser-tab server
 downloads and verifies the app's code at startup (see
 {doc}`06_privacy_security_and_offline_vs_online`). Your dataset is not
 uploaded.
 
-### “Why does a browser tab show `127.0.0.1:8765` instead of `https://www.cellucid.com`?”
+### “Why does a browser tab show `127.0.0.1:8765` instead of `https://app.cellucid.com`?”
 
 To avoid cross-origin issues, a browser-tab server serves the web app from the
 same origin as the dataset. A notebook widget shows
-the app from `https://www.cellucid.com` and reaches the data through the widget.
+the app from `https://app.cellucid.com` and reaches the data through the widget.
 
 ### “Why do events contain indices instead of cell IDs?”
 
@@ -246,7 +246,7 @@ Treat index order as part of dataset identity (see {doc}`04_dataset_identity_and
 Likely causes:
 - The notebook front end does not show widgets (`anywidget` missing where the
   notebook server runs).
-- The browser cannot load the app from `https://www.cellucid.com` (the output
+- The browser cannot load the app from `https://app.cellucid.com` (the output
   says so).
 
 Fix options:

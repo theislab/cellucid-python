@@ -41,7 +41,7 @@ def _resolve_sdist(path: Path) -> Path:
     if path.is_dir():
         candidates = sorted(path.glob("cellucid-*.tar.gz"))
         if len(candidates) != 1:
-            raise SdistError("sdist-one", f"{path} must contain exactly one cellucid source distribution")
+            raise SdistError("sdist-one", f"{path} must contain exactly one Cellucid source distribution")
         path = candidates[0]
     if not path.is_file() or not path.name.startswith("cellucid-"):
         raise SdistError("sdist-name", f"{path} is not a Cellucid source distribution")

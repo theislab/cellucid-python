@@ -14,7 +14,9 @@ from __future__ import annotations
 import ast
 import contextlib
 import functools
+import hashlib
 import http.server
+import io
 import itertools
 import json
 import os
@@ -24,7 +26,7 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +45,7 @@ from cellucid._hidden_browser import (
 )
 from cellucid._hidden_page import HiddenPage
 from cellucid._scratch import usable_cpu_count
+from cellucid._server_base import CellucidThreadingHTTPServer
 
 
 def _has_browser() -> bool:
@@ -111,24 +114,95 @@ def test_a_mac_and_a_windows_computer_are_searched_where_their_installers_put_br
 
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     types: dict[str, str] = {}
+    #: What a path is answered with in place of the folder's file of that name.
+    made: dict[str, bytes] = {}
 
     def log_message(self, *args: Any) -> None:
         return None
+
+    def send_head(self) -> Any:
+        body = self.made.get(self.path.lstrip("/").partition("?")[0])
+        if body is None:
+            return super().send_head()
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(self.translate_path(self.path)))
+        self.send_header("Content-Length", str(len(body)))
+        # Read by the page of another address of this computer, as the published sites are.
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        return io.BytesIO(body)
 
     def guess_type(self, path: Any) -> str:
         return self.types.get(Path(path).relative_to(self.directory).as_posix(), "text/html; charset=utf-8")
 
 
 @contextlib.contextmanager
-def _served(folder: Path, types: dict[str, str] | None = None) -> Iterator[str]:
-    handler = functools.partial(type("Handler", (_Quiet,), {"types": types or {}}), directory=str(folder))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+def _served(folder: Path, types: dict[str, str] | None = None, make: Callable[[str], dict[str, bytes]] = lambda address: {}) -> Iterator[str]:
+    """``folder`` served at the address this gives, with what ``make`` says of that address in place of its files."""
+    made: dict[str, bytes] = {}
+    handler = functools.partial(type("Handler", (_Quiet,), {"types": types or {}, "made": made}), directory=str(folder))
+    server = CellucidThreadingHTTPServer(("127.0.0.1", 0), handler)
+    address = f"http://127.0.0.1:{server.server_address[1]}"
+    made.update(make(address))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}"
+        yield address
     finally:
         server.shutdown()
         server.server_close()
+
+
+#: A browser that keeps a file's unfinished name beside the whole file it says is there, as Chrome on Windows can.
+#: It passes on what is said to the real browser and what that says.
+_KEEPS_UNFINISHED = """#!{python}
+import json, os, subprocess, sys, threading
+
+asked, said = os.dup(3), os.dup(4)
+(theirs, to_browser), (from_browser, ours) = os.pipe(), os.pipe()
+os.dup2(theirs, 3), os.dup2(ours, 4)
+browser = subprocess.Popen([{browser!r}, *sys.argv[1:]], pass_fds=(3, 4))
+for end in (3, 4, theirs, ours):
+    os.close(end)
+folder = None
+
+
+def messages(end):
+    held = b""
+    while data := os.read(end, 1 << 16):
+        *whole, held = (held + data).split(b"\\0")
+        yield from whole
+
+
+def pass_on(end, message):
+    data = message + b"\\0"
+    while data:
+        data = data[os.write(end, data):]
+
+
+def ask():
+    global folder
+    for message in messages(asked):
+        folder = json.loads(message).get("params", {{}}).get("downloadPath", folder)
+        pass_on(to_browser, message)
+    os.close(to_browser)
+
+
+threading.Thread(target=ask, daemon=True).start()
+for message in messages(from_browser):
+    told = json.loads(message)
+    if told.get("method") == "Browser.downloadProgress" and told["params"]["state"] == "completed":
+        file = os.path.join(folder, told["params"]["guid"])
+        os.link(file, file + ".crdownload")
+    pass_on(said, message)
+browser.wait()
+"""
+
+
+def _keeps_unfinished(path: Path) -> Path:
+    """The program of such a browser, at ``path``."""
+    path.write_text(_KEEPS_UNFINISHED.format(python=sys.executable, browser=str(find_browser())), encoding="utf-8")
+    path.chmod(0o755)
+    return path
 
 
 def _said_of_process(file: Path) -> str:
@@ -285,7 +359,7 @@ def test_a_page_that_says_its_start_failed_is_a_failure_in_its_words(tmp_path: P
 
 
 @needs_browser
-def test_every_file_a_page_hands_over_arrives_where_it_is_told_and_none_is_waited_for_in_vain(tmp_path: Path) -> None:
+def test_every_file_a_page_hands_over_arrives_in_the_pages_own_folder_and_none_is_waited_for_in_vain(tmp_path: Path) -> None:
     # A page that hands its files over as the web app does.
     modules = ("assets/js/app/utils/download.js", "assets/js/utils/abort.js", "assets/js/utils/listener-set.js")
     for module in modules:
@@ -297,25 +371,24 @@ def test_every_file_a_page_hands_over_arrives_where_it_is_told_and_none_is_waite
         "document.documentElement.dataset.startupPhase = 'ready';</script>"
     )
     page = HiddenPage()
-    results = tmp_path / "results"
-    results.mkdir()
     try:
         with _served(tmp_path, {module: "text/javascript" for module in modules}) as site:
             page.show(f"{site}/index.html")
             assert page.arrivals() == []
             assert page._browser is not None
-            # No folder yet: refused by the browser, and said so.
+            # Not taken yet: refused by the browser, and said so.
             page._browser.read("save('early.csv', 3)")
             assert [arrival.whole for arrival in page.arrivals()] in ([], [False])
             page.show(f"{site}/index.html")
-            page.save_into(results)
+            page.take_files()
             # More at once than a browser takes within a second, nobody having clicked, and two of one name.
             page._browser.read("for (let k = 0; k < 12; k++) save(k < 2 ? 'same.csv' : `file ${k}.csv`, k * 1000)")
             arrivals = page.arrivals()
             assert [(arrival.name, arrival.whole, arrival.file.stat().st_size) for arrival in sorted(arrivals, key=lambda arrival: arrival.file.stat().st_size)] == [
                 ("same.csv" if k < 2 else f"file {k}.csv", True, k * 1000) for k in range(12)
             ]
-            assert {arrival.file.parent for arrival in arrivals} == {results}
+            (folder,) = {arrival.file.parent for arrival in arrivals}
+            assert page._scratch.folder in folder.parents, "no folder of anybody else's is named to the browser"
             page.show(f"{site}/index.html")
             assert page.arrivals() == [], "another page has handed over nothing"
     finally:
@@ -336,12 +409,35 @@ def test_the_page_reads_the_settings_and_its_start_where_they_are_written() -> N
 # =============================================================================
 
 
+#: The sites the web app's page reads beside its own, each by the meta element that names it.
+_SITES = ("cellucid-sample-catalog", "cellucid-library")
+_SAMPLES = {"schema": 2, "datasets": [{"id": "a-sample", "name": "A sample", "path": "a-sample.h5ad", "cells": 20, "dimensions": [2]}]}
+
+
+def _with_sites_of_its_own(manifest: Path, address: str) -> dict[str, bytes]:
+    """The page with ``address`` for its samples and its library, the list of its files that says so, and the samples'
+    list: a page opened by a test asks no published site, which another push may be changing meanwhile."""
+    page = (manifest.parent / "index.html").read_bytes().decode()
+    for site in _SITES:
+        page, named = re.subn(rf'(<meta name="{site}" content=")[^"]*(")', rf"\g<1>{address}/{site}/\g<2>", page)
+        assert named == 1, f"index.html names {site} {named} times"
+    inventory = json.loads(manifest.read_text(encoding="utf-8"))
+    listed = next(asset for asset in inventory["assets"] if asset["path"] == "index.html")
+    listed.update(sha256=hashlib.sha256(page.encode()).hexdigest(), bytes=len(page.encode()))
+    return {
+        "index.html": page.encode(),
+        manifest.name: json.dumps(inventory).encode(),
+        "cellucid-sample-catalog/datasets.json": json.dumps(_SAMPLES).encode(),
+    }
+
+
 @pytest.fixture(scope="module")
 def web_app() -> Iterator[str]:
-    """The web app's checkout, served as www.cellucid.com serves it."""
+    """The web app's checkout, served as app.cellucid.com serves it."""
     manifest = web_file("cellucid-web-assets.json")
     types = {asset["path"]: asset["content_type"] for asset in json.loads(manifest.read_text(encoding="utf-8"))["assets"]}
-    with _served(manifest.parent, {**types, manifest.name: "application/json; charset=utf-8"}) as address:
+    types[manifest.name] = types["cellucid-sample-catalog/datasets.json"] = "application/json; charset=utf-8"
+    with _served(manifest.parent, types, functools.partial(_with_sites_of_its_own, manifest)) as address:
         yield address
 
 
@@ -563,9 +659,13 @@ def _written(text: str) -> list[Path]:
 
 
 @needs_browser
-def test_headless_work_from_a_file_named_to_its_figure_tables_session_and_methods(tmp_path: Path, web_app: str, web_cache: Path, clusters: Path) -> None:
+def test_headless_work_from_a_file_named_to_its_figure_tables_session_and_methods(
+    tmp_path: Path, web_app: str, web_cache: Path, clusters: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import cellucid
 
+    if os.name == "posix":
+        monkeypatch.setenv(BROWSER_VARIABLE, str(_keeps_unfinished(tmp_path / "browser")))
     study = tmp_path / "study"
     study.mkdir()
     source = study / "clusters.h5ad"
@@ -725,7 +825,7 @@ def test_headless_a_file_named_from_the_home_folder_is_found_and_the_person_is_a
 def test_headless_a_dataset_that_is_no_file_here_can_be_the_first_one_opened(
     tmp_path: Path, web_app: str, web_cache: Path, clusters: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The address of a server; a sample goes the same way, and its list is on the internet.
+    # The address of a server; a sample goes the same way.
     from cellucid.anndata_server import AnnDataServer
 
     server = AnnDataServer(clusters, port=0, quiet=True, serve_web_ui=False, dataset_id="clusters", dataset_name="Clusters")

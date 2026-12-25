@@ -808,16 +808,16 @@ def test_the_declaration_is_validated_before_the_dataset_is_read(tmp_path: Path)
 @pytest.mark.parametrize(
     ("origin", "allowed"),
     [
-        ("https://www.cellucid.com", True),
-        ("https://cellucid.com", True),
+        ("https://app.cellucid.com", True),
+        ("https://cellucid.com", False),
         ("http://localhost:3000", True),
         ("http://127.0.0.1:8000", True),
         # No other page on a cellucid.com name: the documentation site runs
         # its host's scripts and must not read a served dataset.
         ("https://docs.cellucid.com", False),
         ("https://preview.cellucid.com", False),
-        ("http://www.cellucid.com", False),
-        ("https://www.cellucid.com.example.org", False),
+        ("http://app.cellucid.com", False),
+        ("https://app.cellucid.com.example.org", False),
         ("https://theislab.github.io", False),
         ("null", False),
     ],

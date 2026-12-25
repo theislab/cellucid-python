@@ -227,7 +227,7 @@ used by scanpy's own calls on each element
 ({ref}`what every writer guarantees <anndata-round-trip>`).
 
 - **Written by structure, never by method.** The package reads one table it
-  shares with the web app and cellucid-r (`computed_structures.json`): where
+  shares with the web app and `cellucid-r` (`computed_structures.json`): where
   each kind of element is, how it is encoded, what a cell outside the cells it
   was computed on holds (no category, a row of NaN, a masked value, no edge),
   what a gene the method did not use holds, and the form and axis it is
@@ -475,7 +475,7 @@ renamed, and works back to what everything was called before.
   (`del adata.uns['cellucid']['history_applied']`).
 
 **Save AnnData with this state…** in the web app, **Replay here** and
-cellucid-r read names by the same rule.
+`cellucid-r` read names by the same rule.
 
 (names-no-file-holds)=
 #### Names no file can hold as a key
@@ -654,7 +654,7 @@ applied (`kind`, `column`, `from`, `to`), `skipped` each row not applied
 shown in at the step (recorded, never applied; None when the session holds
 none), and `session` the session file itself (base64) with
 `keep_session=True`, so the history can be rebuilt from the object alone.
-cellucid-r's `cellucid_history_applied()` reads the same records. For R, write
+The R package's `cellucid_history_applied()` reads the same records. For R, write
 the object as `.h5ad`: a Zarr store loses values on the way
 ({doc}`which, and why <../../r_package/d_viewing_loading/06_hooks_selection_and_sessions>`).
 
@@ -714,7 +714,7 @@ changed.
 
 A file written by a newer Cellucid than the package is refused with: "This
 session was written by a newer Cellucid (X) than this package reads (Y);
-update the cellucid package to read it."
+update the Cellucid package to read it."
 
 In practice, if you subset/shuffle your AnnData after the session was created, you will almost always have a mismatch.
 

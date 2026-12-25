@@ -288,7 +288,7 @@ Beside **Clear**, while cells are highlighted:
   portable form (`CD4/CD8` as `CD4_CD8`, a second `sex` as `sex_2`; the rule of
   {doc}`../../python_package/c_data_preparation_api/09_cellucid_ready_anndata_specification`),
   and Cellucid says which. anndata,
-  Scanpy, h5py, cellucid-python and Cellucid itself read it.
+  Scanpy, h5py, `cellucid-python` and Cellucid itself read it.
 
 Both list the cells in the dataset's own order (ascending original
 position), whatever order the file stores them in or the viewer opened them
