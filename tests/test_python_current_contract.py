@@ -241,7 +241,7 @@ def test_ci_checks_out_every_sibling_the_tests_compare_with() -> None:
 def test_each_workflow_that_runs_the_tests_checks_out_what_they_read_of_the_web_app(name: str) -> None:
     jobs = _workflow_steps(name)[0]["jobs"].values()
     (steps,) = [job["steps"] for job in jobs if any("python -m pytest" in str(step.get("run")) for step in job["steps"])]
-    (checkout,) = [step["with"] for step in steps if step.get("with", {}).get("repository") == "theislab/cellucid"]
+    checkout, _ = [step["with"] for step in steps if step.get("with", {}).get("repository") == "theislab/cellucid"]
     assert checkout["sparse-checkout-cone-mode"] is False
     sparse = checkout["sparse-checkout"].split()
     named = _web_paths_the_tests_name()
@@ -250,6 +250,22 @@ def test_each_workflow_that_runs_the_tests_checks_out_what_they_read_of_the_web_
         prefix for prefix, whole in named if not any(_sparse_pattern_holds(pattern, prefix, whole=whole) for pattern in sparse)
     ]
     assert left_out == [], "paths the tests read of the web app that its sparse checkout leaves out"
+
+
+@pytest.mark.parametrize("name", ["test.yml", "pypi-publish.yml", "docs-check.yml"])
+def test_every_checkout_is_asked_once_more_where_no_connection_came_about(name: str) -> None:
+    """Git has no limit for a connection that never comes about: the first
+    try's own limit ends it, and the step after it asks for the same."""
+    asked = 0
+    for job in _workflow_steps(name)[0]["jobs"].values():
+        steps = [step for step in job.get("steps", []) if str(step.get("uses", "")).startswith("actions/checkout@")]
+        for first, again in zip(steps[::2], steps[1::2], strict=True):
+            assert first["continue-on-error"] is True and first["timeout-minutes"] <= 5, first["name"]
+            assert again["if"] == f"steps.{first['id']}.outcome == 'failure'", first["name"]
+            assert (again["uses"], again.get("with")) == (first["uses"], first.get("with")), first["name"]
+            assert "continue-on-error" not in again, first["name"]
+            asked += 1
+    assert asked > 0
 
 
 def test_ci_asks_r_in_one_cell_and_requires_it_there() -> None:

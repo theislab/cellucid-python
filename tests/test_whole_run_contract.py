@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -129,7 +130,12 @@ def test_the_events_it_counts_are_those_whose_run_holds_every_cell_and_the_commi
 
 def test_the_release_skips_only_what_the_whole_run_has_tested() -> None:
     jobs = _workflow_steps("pypi-publish.yml")[0]["jobs"]
-    checkout, look, *rest = jobs["quality-gates"]["steps"]
+
+    def asked(name: str) -> list[dict[str, Any]]:
+        """The job's steps but a checkout's second try, which only a first one that failed asks for: where that is skipped, so is this."""
+        return [step for step in jobs[name]["steps"] if not re.fullmatch(r"steps\.\S+\.outcome == 'failure'", step.get("if", ""))]
+
+    checkout, look, *rest = asked("quality-gates")
     assert "if" not in checkout and "if" not in look
     assert look["run"] == 'python3 scripts/whole_run.py "${GITHUB_SHA}"'
     assert jobs["quality-gates"]["permissions"] == {"actions": "read", "contents": "read"}
@@ -140,7 +146,7 @@ def test_the_release_skips_only_what_the_whole_run_has_tested() -> None:
     assert "CELLUCID_SECOND_TRIES" not in json.dumps(jobs)
     # The files are built, installed and tried in every release, and nothing is published without both.
     for name in ("release-provenance", "build", "artifact-gates", "publish"):
-        assert "if" not in jobs[name] and not any("if" in step for step in jobs[name]["steps"]), name
+        assert "if" not in jobs[name] and not any("if" in step for step in asked(name)), name
     assert jobs["publish"]["needs"] == ["quality-gates", "artifact-gates"]
     # The run it relies on lints and types what the release would.
     tested = [str(step.get("run", "")).strip() for step in _workflow_steps("test.yml")[1]]
