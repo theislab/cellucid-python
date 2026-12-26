@@ -130,7 +130,7 @@ that file if you are verifying a build.
 The build host and environment — Linux in the `cellucid-dev` container image
 on an AMD EPYC 9745 processor, one thread for every numerical library, and the
 exact Python and scientific-package set in `requirements-build.lock` — and
-the exact Cellucid 0.9.9 producer-source digest, over the modules the build
+the exact Cellucid 0.9.10 producer-source digest, over the modules the build
 executes, are pinned once for all ten built stores in
 `sources/build-environment.json`. The processor is part of the pin because the
 velocity projections and the 1D and 3D UMAPs follow it

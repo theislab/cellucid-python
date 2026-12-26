@@ -1099,7 +1099,6 @@ It is shared byte for byte with Python and R:
 | 2026-10-28 | large row-stored atlases open **all cells the device can hold**. A gene is read for a stated sample sized to the gene-time target, and the other cells wait until the user chooses *Read for all cells* (its cost shown). Analyses say which cells they used | the map costs bytes a cell; a gene of a CSR file costs each cell's whole row | sizing the map by what a gene costs |
 | 2026-10-28 | the gene sample is the first `g` open cells in the opening's priority order. Every cell of a file in its own order opens in its default `blocks` order. A session records `genes` only while a sample is in effect, and one saved with every cell read restores with a fitted sample | the sample is then exactly a `blocks` subsample, and kept indexes of earlier visits count | a silent multi-GB read on restore |
 | 2026-10-29 | genes on a sample: unread cells fade, read cells drawn on top and larger ({doc}`28_decisions_rendering_layers`) | unread cells should not look like 0 | the same gray for 0 and not read |
-| 2026-10-30 | speed and smaller downloads outrank memory, as long as memory is counted and bounded | the owner's priority | trading time or downloads for memory |
 | 2026-10-30 | **the share-cost rule** in every metric (network, memory, rendering, analysis, opening); s/n is the ideal, not a rule | a person choosing a smaller share expects it to be cheaper | any planner path where a share costs more than the whole |
 | 2026-10-30 | the rule is judged on the costs a person meets: time, download, memory, rendering and analysis work. The request count is a means | a 1% share's obs names made 575 requests against every cell's 530, but took 30.6 s against 37.9 s and downloaded 75.7 MB against 77.9 MB | spending bytes to save requests (see Tried and reverted) |
 | 2026-10-30 | the first gene is priced to half the gene time; the rest is read by measured top-up steps | the opening's link is a lower bound (CELLxGENE atlases priced at 20 s were read in 6-15 s; on Census S3 the opening's resolve measured 0.96–1.1 MB/s where the first gene then measured 11 MB/s) | one fixed sample from an early price |
@@ -1123,7 +1122,6 @@ It is shared byte for byte with Python and R:
 | — | a raise to 100% (Apply, `{mode: 'all'}`) names no sample and is not fitted again over the link as measured then | a 50M-cell store's sample of 4.49M became every cell after a round trip (markers 15.4 → 62.3 s, a reader worker of 8.7 GB); a 2M-cell `.h5ad` over an emulated 40 MB/s link went from 1,690,543 to 352,680 cells in another block order | fitting a raise again at the link as it is |
 | — | while the matrix answers for cells newly open (a text matrix still arriving), the gene sample is the opening's, never every cell | the page said null (every cell read) and a gene picked then was refused as having no value in any cell (a browser-test run, Linux Firefox, `text-matrix-stream.spec.mjs`) | a null sample while the matrix is arriving |
 | — | a gene asked for before a text-matrix share arrives is read from the share, not from the map's `X` | the map's `X` held no entry, so the gene was NaN on every cell and the page refused it | reading a gene from the map's `X` |
-| 2026-11-10 | the Sample dataset listing is asked for once the open dataset has its first view (superseded on 2026-12-23: it reads the catalog's own file alone, {doc}`22_decisions_link_model_and_request_planning`, and no sample opens by itself) | asked for as the interface was built it ran a millisecond before startup opened the default sample, so it read every sample's file, the one being opened too, against that first view | listing the samples beside the first view |
 
 ### Gene indexes and reads at a share
 
@@ -1218,7 +1216,6 @@ It is shared byte for byte with Python and R:
 
 | Date | Decision | Why | Rules out |
 | --- | --- | --- | --- |
-| 2026-10-26 | data with no cell embedding is refused, not shown with a computed one: a 10x matrix, a Loom file, a Seurat object, a MatrixMarket folder; the refusal says how to compute one in Python and in R, or to pass coordinates already at hand (`data/anndata/views/refusal.js`). Replaced on 2026-11-17 (next row) | Cellucid computed none; `prepare()` and `cellucid_prepare()` wrote one that exists and refused data without one | computing an embedding in the viewer |
 | 2026-11-17 | data with no cell embedding opens: every view and transcoder presents it with an empty `obsm`, the app shows an empty view that points to Compute, and `views/refusal.js` keeps only where an embedding of that input is kept (`embeddingHintOf`, computed with the opening). The MatrixMarket map is built as for any folder: its lists and tables read whole and, of a matrix larger than them, only its size line, where the refusal read the tables' first lines before the lists ({doc}`40_decisions_compute/15_prepare_methods`, "Opening a file with no embedding") | Compute computes the embedding (owner, 2026-11-16: "A file with no embedding opens everywhere"); an opening with no embedding reads exactly what its refusal had read | a refusal by format; an early table probe |
 | 2026-10-26 | a Cell Ranger `outs/` folder shows the folder's own analysis (UMAP, t-SNE and PCA projections, clusterings) as embeddings and obs columns (`views/tenx-outs.js`) | the matrix alone has no embedding | — |
 | 2026-12-23 | the pictures of a Space Ranger folder are decoded by a PNG reader of our own on a decode worker (`formats/png/decode.js`), whole when one is first shown, and kept with the store's decoded chunks (`views/image-file.js`) | a PNG has no part that can be decoded alone; a browser's own decoder answers through a canvas, with other bytes where a pixel is not opaque or the file names a color space, and Python's server must give the same pixels (`cellucid._png`) | the platform's `createImageBitmap` |
@@ -1244,60 +1241,6 @@ It is shared byte for byte with Python and R:
 
 ## Measurements that justify it
 
-Real atlases were read from CELLxGENE Census over S3 (HTTP/1.1, several
-mirror hosts). The machine was an Apple M1 Pro laptop; browser runs used real
-GPUs (Chromium on Metal). "Node" means the app's own reader in Node over the
-same real network, with six connections per address as a browser has. Suo is
-562k cells × 8,192 genes.
-
-| Dataset (cells) | Engine, date | Step | Before → after |
-| --- | --- | --- | --- |
-| HLCA core (584,944) | Chromium, 2026-10-28 | whole map; gene sample; first gene; later genes | 17.7 s / 7.7 MB (first picture 10.2 s); 2,143 cells; 11.9 s / 14.5 MB; 0.3 s / 0 MB |
-| full HLCA (2,282,447) | Chromium, 2026-10-28 → 10-29 | first picture; whole map; first gene | 17.5 → 8.6 s; 33.4 → 13.7 s; 25.7 s / 1,384 req → 11.6 s / 17.7 MB / 950 req |
-| mouse embryo (11,441,407) | Chromium, 2026-10-28 → 10-29 | first picture; whole map; first gene | 27.8 → 10.7 s; 47.6 → 22.7 s; 81 s / 5,379 req → 12.1 s / 13.9 MB / 913 req |
-| mouse embryo | Node, 2026-10-29 | first gene once only the read rows' pointers are read | 27.2 s / 39.5 MB / 4,872 req / 1.34 GB → 7.3 s / 13 MB / 863 req / 0.72 GB |
-| core / full / embryo | Chromium, 2026-10-30 | revisit: first picture; requests to open | 8.4 → 1.6 s, 9.0 → 2.0 s, 9.4 → 2.8 s; 189 / 455 / 921 → 0 (version checks only); later genes 0 |
-| full HLCA / TS (1,136,218) / embryo | Node, 2026-10-30 | rung; cells with the gene at ~5 s and ~20 s | 19 → 152, 15 → 30, 20 → 40; embryo 1,465 @ 5.6 s → 1,400 @ 3.4 s and 5,232 → 8,235 @ 20 s; TS 3,125 → 6,792 @ 15 s |
-| full HLCA | Node, 2026-10-30 | before the top-up → with it | 2,729-3,826 cells at 6-8 s and no more → 1,767 @ 4.6 s, 11,055 @ 17.5 s |
-| HLCA core (Census S3), revisit from a kept index | Node / Chromium | a new cell priced as free → at the remembered rate | Node refitted 1,518 kept cells to 102,271 and read its first gene in 147.8 s, 575 MB, 14,680 requests → Chromium read 5,400-5,800 new cells with it in 6.6-7.9 s where the first visit's took 2.9-3.1 s |
-| synthetic 10M x 30,000, `.h5ad` CSR / Zarr v3 sharded, loopback web host | Chromium real GPU, 2026-10-31, same hour against the code before the change | every cell: first gene, cells without a value, first DE top genes | before 6.6-6.9 s / 6.1-6.2 s, 0 cells; with the lower-bound pricing 4.8-5.0 s / 0.8 s for a sample, 2.4-6.7M cells without a value, Zarr DE rank 3 G02402 (before: G24308); after 5.1-5.2 s / 4.4 s, 0 cells, sums exact, DE top 3 G00000, G00001, G24308 as before |
-
-Share against every cell, first gene, measured in the same hour:
-
-| Case | Every cell | Share |
-| --- | --- | --- |
-| 10M CSR `.h5ad`, emulated S3 (230 ms, 20 MB/s, HTTP/1.1), Node, 1% uniform | 347,913 cells, 8.04 s, 18.7 MB, 193 req | before 53 cells, 11.13 s, 4.4 MB, 280 req; after 3,488 cells (= s/n), 8.16 s, 18.4 MB, 193 req |
-| TS, real S3, Node, 1% uniform | 1.0 | time 0.40-0.56, bytes 0.16-0.24, requests 0.50-0.65 |
-| full HLCA, real S3, Node, 1% uniform | 1.0 | time 0.78, bytes 0.19, requests 0.82 |
-| TS / full HLCA, Chromium, before spread shares used the block order | 8.1 s / 6.1 s | 12.2 s / 17.5 s (the break that design fixes) |
-| full HLCA / TS, Firefox, same run | 7.1 s / 10.3 s | 13.5 s / 6.1 s |
-
-Synthetic stores (Node unless named; 20 ms / 50 MB/s HTTP/2 emulated unless
-named):
-
-| Case | Result |
-| --- | --- |
-| 10M CSR `.h5ad`, 10% uniform first gene | 517 MB → 266 MB (= every cell's) once spread rows became one store-order segment |
-| 10M, 50% uniform first gene, `genes: 'all'` | CSR 16.8 → 7.50 s (every cell 6.76 s); sharded Zarr v3 10.16 s (7.75); dense rows 4.89 s (3.77); bytes ≤ every cell's on all three |
-| 4M CSR `.h5ad`, 50% uniform, first gene, after the pass's CPU cut (pointer pieces, rows ascending, no open-order matrix) | 5.06 → 4.69 s, every cell 4.83 s; on a link faster than decoding the share's own pass took about 1.4x every cell's first gene, through the whole every cell's |
-| 5M CSR `.h5ad`, emulated 20 ms link, the reader worker's handler, first gene with `genes: 'all'` | 50% uniform 3.98 s, peak ArrayBuffers 922 MB, RSS 1,582 MB → 3.86 s, 711 MB, 1,383 MB; every cell 3.49 s, 599 MB, 1,119 MB |
-| 5M CSR `.h5ad`, local, k = 15, edges of a share read in stored row order | 2.5M uniform share 19.9 → 2.2 s (every cell 1.9–2.5 s), 0.5M 3.7 → 1.2 s; edges bit-identical |
-| 10M opening, every cell in a cell order (150 ms / 5 MB/s HTTP/1.1) | first view 344 → 48 requests and open 1,512 → 659 ms, once rows were read in store order |
-| 10M growth (`createSubsampleCache`) | priority file growth steps 566 → 46 ms; uniform 50% growth 1,310 → 186 ms; blocks 50 % 827 → 125 ms |
-| HLCA-shaped `.h5ad`, 1% blocks of 19 cells, decoded chunks carried between steps | the last step decoded 33 embedding chunks and 2 of `cluster`, not 84 and 46 |
-| 10M, a 50% uniform view read row by row in file order | first view 4.7-7.0 s → 0.9-1.0 s, every cell's 0.9 s |
-| 50M sharded Zarr v3, Chromium (Metal, loopback) | markers 15.4 s (a 1,800 s timeout before the row-pointer coverage fix), DE 10.2 s, signature 2.2 s, dot plot 1.2 s |
-| 50M and 10M Zarr after a share round trip (10% then 100% in place), Chromium | 50M DE 70.3 s (reader 1.8 GB, no allocation failure), markers 62.3 s, signature 4.5 s; 10M DE 83.6 s, markers 80.7 s, signature 1.6 s |
-| Node, the reader on a 50M gene sample (9.49M cells), whole columns 8 genes a read | 2,000 genes 22.0 s before; 30,000 genes 3.4 s / 83 MB after the coverage fix (10M: 1,600 genes 19.4 → 2.6 s) |
-| Node, 10M CSR `.h5ad`, DE on 1.89M cells over a simulated link | about 13-17 ms a gene (400-500 s for 30,000 genes) → 30,000 genes 14.2 s / 192 MB once priced over the run |
-| Node, 2M CSR `.h5ad`, emulated link, share lowered and raised back | 40 MB/s: raise 352,680 cells at rung 15,624 (priced again, 53 s) → 1,690,543 cells at rung 7,812 with the first opening's fit; 15 MB/s: 1,695,490 → 1,086,048 (= the first opening); the raise's first gene reads nothing new |
-| 10M rich CSR `.h5ad` DE in Chromium (gene sample 8.35M) | 218.6 s (321 s on a sample, 660 s without one, before); markers 4.5 s |
-| 10M-cell revisit, DE from a kept index read gene by gene | 71.7 s against 16.0 s from an index built in memory (now read as one range per run of genes) |
-| 3M Zarr, 1% uniform obs names | heap 931 → 8 MB |
-| a column of 1,029,016 categories (1.2M-cell CELLxGENE atlas, real S3), 1% uniform | labels sent to the page 1,029,016 → 12,050, worker heap 216 → 94 MB, same 38.9 MB downloaded |
-| 2,058,652-cell MatrixMarket stream (GEO, Node) | first view 19.8 s / 106 MB, against at least 7 min for the whole 3.95 GB stream |
-| Several samples as one dataset, files of this computer, Chromium, 12 CPUs (first view · every gene · storage · the renderer's peak memory) | 8 MatrixMarket samples of 10,000 cells 1.5 s · 21 s · 0.6 GB · 1.2 GB; 50 of them 6.9 s · 103 s · 3.8 GB · 1.4 GB; 100 of them 9.5 s · 120 s (genes of 787,829 cells) · 5.9 GB · 2.3 GB; 8 `.h5ad` of 100,000 cells 3.6 s · 66 s (787,514 cells) · 5.9 GB · 2.1 GB |
-
 Reads of genes and cells (Suo unless named; Node and a local `.h5ad` unless
 named):
 
@@ -1316,50 +1259,6 @@ named):
 | The cost of showing a cell, Chromium | about 25 ms an opening, against 9 ns a cell: 10K cells took 27 ms, 5M 70 ms |
 | Ordering every cell for the gene sample, on a browser trace | made in 11 ms, 60-70 ms more |
 | Full HLCA, Census S3, Chromium on the GPU, 2026-10-31 | the first gene was read for 6,449 of 2,282,447 cells (0.28%); Genes read for offered 1% (22,824 cells: 70 MB, ~25 s) up to 240,000 cells, the most whose gene index this device keeps (994 MB, ~5 min), not 100%; opening and the first gene downloaded 49 MB |
-
-Growing the gene sample against a fresh read of the same size (Node, the
-reader: `growGeneSample` from the sample to 10× it, after its first gene,
-against an opening asked for that many cells, `cellSubset.genes`, and its
-first gene). Synthetic CSR store of 200,000 cells × 2,000 genes, 40 entries a
-row, zlib chunks of 65,536 entries, served over an emulated link of 0.4 MB/s
-and 40 ms a request (2026-10-31). The growth reads only the rows it adds:
-sample plus growth is the fresh read's bytes (3.89 + 28.91 = 32.80 MB), and
-the growth alone is 0.88× of the fresh read in bytes, requests and time. Its
-estimate before Read (`geneSampleCost`) priced the growth at 30.9 MB and
-77.3 s: 7% and 6.5% above what it read and took.
-
-| Store, link | Sample → grown to | Grown: bytes, requests, time | Fresh read of that size: bytes, requests, time |
-| --- | --- | --- | --- |
-| 200K cells, every cell (blocks order), 0.4 MB/s | 19,654 → 196,540 | 28.9 MB, 222, 72.6 s | 32.8 MB, 255, 82.1 s |
-| 200K cells, 50% uniform share, 0.4 MB/s | 9,875 → 98,750 | 29.2 MB, 224, 73.2 s | 33.1 MB, 257, 82.8 s |
-
-A MatrixMarket folder opened at once and progressively (showing a cell
-measured at 2 ms, as on CI's software GL), before and after one pass a
-progressive opening (Node, the reader worker in-process, files on this
-computer, the origin-private file system on disk; 2026-10-31). The 1M-cell
-folder is `scripts/efficiency-floor/scale-matrix.py --format mtx --cells
-1000000 --per-cell 20` (a 90.6 MB `matrix.mtx.gz`, 30,000 genes), two
-interleaved rounds; the 3,000-cell folder is `text-matrix-stream.spec`'s
-(a 282 KB `matrix.mtx`, 40 genes). Matrix bytes include the map's read of
-its first lines; requests are every file's reads; kept are the converted
-stores (the map and the shares); genes is the time until every open cell
-holds its genes.
-
-| Folder, opening | Before: passes, matrix bytes, requests, kept, genes | After |
-| --- | --- | --- |
-| 1M cells, at once | 1, 90.6 MB, 45, 2, 6.8-7.5 s | 1, 90.6 MB, 45, 2, 6.4-6.7 s |
-| 1M cells, progressive (first view 1,000, 10 steps) | 11, 996.5 MB, 295, 12, 24.8-25.8 s | 1, 90.6 MB, 45, 2, 6.5-6.8 s |
-| 3,000 cells, at once | 1, 348 KB, 8, 2, 0.58 s | 1, 348 KB, 8, 2, 0.49 s |
-| 3,000 cells, progressive (499 → 998 → 1,996 → 3,000) | 4, 1.19 MB, 17, 5, 0.94 s | 1, 348 KB, 8, 2, 0.59 s |
-
-Opened progressively, the folder costs what opening it at once costs, byte
-for byte and read for read; before, each step's pass read the whole stream
-again (each a share of the first cells in priority order, spread over the
-file) and kept its own share. An R object read once into a store of its own
-(`seurat5_gzip.rds`, `sce.rds`, `Seurat_3.0.0_pbmc_small.rda`) reads the same
-bytes grown in 4 steps as at once, one store kept; a kept gene index grows by
-the cells each step adds (`kept-column-index-contract`, nested reuse across
-k).
 
 On the test machine, Playwright's WebKit reports every public host as
 offline, so public links were walked in Chromium and Firefox only. WebKit
@@ -1467,29 +1366,7 @@ not tied to one.
 
 ### The catalog of kept data
 
-Measured on 2026-11-12, before the catalog, in Playwright's Chromium 158,
-Firefox 159 and WebKit 27.2 with persistent profiles on an Apple M1 Pro
-(16 GB), each kept directory a parts journal of a distinct file with 20
-ranges; medians of 3.
-
-| What | Conditions | Result |
-|---|---|---|
-| The Stored listing (`listKeptStores`, the page) | 100 / 1,000 / 3,000 kept directories | Chromium 165 / 2,391 / 7,093 ms; Firefox 184 / 5,143 / 34,829 ms; WebKit 394 / 4,156 / 13,285 ms |
-| The start-up sweep (`sweepAbandonedTranscodes`, the page) | the same | Chromium 50 / 670 / 2,178 ms; Firefox 48 / 1,333 / 9,178 ms; WebKit 116 / 1,145 / 3,536 ms |
-| `forgetOtherVersions` (the reader worker, awaited by an opening) | the same | Chromium 50 / 671 / 2,191 ms; Firefox 50 / 1,384 / 9,487 ms; WebKit 101 / 1,405 / 4,189 ms |
-| A file's journals read before its first byte (`KeptParts.open`, without the page's round trip a journal) | 10 / 100 / 500 journals of one file | Chromium 36 / 317 / 1,928 ms; Firefox 51 / 552 / 3,274 ms; WebKit 31 / 390 / 2,376 ms |
-| Page storage calls of one page load | WebKit, 2,000 journals kept | 6,049 file-system calls and 3,024 lock requests, against 4 and 1 with nothing kept |
-| A sweep before each conversion and each kept index run | WebKit, 300 index runs written beside 2,000 journals | not finished after 40 minutes (300 runs alone: 69 s) |
-| Listing by records against listing by files | 10,000 IndexedDB records of about 500 bytes against 10,000 directories with a 300-byte manifest | `getAll` 61 ms and `getAllKeys` 8 ms (Chromium; 1,000 records in 4 ms in Firefox) against 6.9 s of manifest reads (Chromium; 1.3 s for 1,000 in Firefox, growing faster than the count) |
-| WebKit's `usage` | 2,000 journals of 80 KB of ranges | 8.39 GB counted as used (about 4 MiB a journal); not lowered when files are removed |
-
-The amount kept did not slow the opening of a file that keeps nothing (Suo
-from the sample catalog, WebKit: first view within 1.40 to 1.63 s with 2,000
-journals, 350 index runs and stores, 20 saved states or 2,000 My datasets
-entries kept); it slowed every dataset that keeps data, and the page's
-storage stayed busy for seconds after each load.
-
-Since the catalog, the same walks ask the same of the storage whatever is
+The page's walks ask the same of the storage whatever is
 kept: `tests/kept-catalog-bounds.test.mjs` compares, call for call, a
 storage keeping ten things with one keeping ten thousand (the idle
 collection, the opening of a versioned remote file with two journals, the
@@ -1513,10 +1390,7 @@ Each walk made the same requests in both states and in every engine.
 
 So what an opening asks stays under a millisecond at ten thousand records,
 and what reads every record (the listing, the idle collection) costs a tenth
-to a fifth of a second there, off the opening's path. The listing's 219 ms
-in Chromium is more than the 61 ms a raw `getAll` of 10,000 smaller records
-took before the catalog: a record here is about 600 bytes with its `about`,
-and the page was not idle. Not measured: a mount of results beside these
+to a fifth of a second there, off the opening's path. Not measured: a mount of results beside these
 records (with the computed store), and these walks in a worker.
 
 **A storage that gives no answer** (2026-12-22, Playwright's engines on Linux,
@@ -1558,26 +1432,6 @@ A first visit makes two databases since those that are only read are not made
 the history's answered 5.9 s after the page asked for it, where it took 13.4 s
 among five.
 
-**What a record counts, against the files on disk** (2026-11-22;
-`compute-long-day.spec`'s two kept-data cases compare each record with every
-file of its directory in the origin-private file system, identical in
-Chromium, Firefox and WebKit):
-
-| Kept | Counted before | On disk | Counted now |
-|---|---|---|---|
-| a remote file's parts journals | 534,208 and 32,813 | 534,709 and 33,314 (each `manifest.json`, 501 bytes) | as on disk |
-| a MatrixMarket folder's matrix share | 144,000 | 153,874 (a manifest of 9,834 bytes, two page-check tables of 20) | as on disk |
-| the folder's map | 0 | 157,255 (all of it its manifest) | as on disk |
-
-`transcode-space-contract` ("a kept directory takes every file it holds…")
-writes every kind (a converted R object, a store that is all manifest, a gene
-index run, a download, a journal opened, appended, closed and found with a
-stale record, and each adopted after the catalog is lost) and compares each
-record with its directory's files; before the change it failed for the first
-four kinds it reaches (41,234 of 41,792; 70,000 of 70,290; 43,212 of 138,076;
-0 of 14,569). `computed-store-contract` compares a result's record with its
-file, its entries and its page checks (1,531,141 counted of 1,531,513 before).
-
 ### What a browser removes by itself
 
 Firefox with Enhanced Tracking Protection on *Strict* takes a site for a bounce
@@ -1616,9 +1470,6 @@ same. HTTP/2 was not measured.
 | A manifest read a kept directory to answer every question about what is kept (the Stored listing, the start-up sweep, `forgetOtherVersions`, `findKeptStores`, `makeRoom`), with a `used` file a directory for its last opening | until 2026-11-15 | each walk grew with everything kept, the awaited ones in front of an opening (Measurements, "The catalog of kept data") | — (the catalog) |
 | A second lock a kept directory for its files (`<directory>#files`: shared for reads, exclusive for removals and the rewrite of `used`) | 2026-11-06 to 2026-11-15 | it existed for the one reader that held no directory (the Stored listing) and the one file rewritten in place (`used`); the catalog removed both, and every other reader already held the directory | a reader of a kept file that cannot hold its directory |
 | A pass refused as storage-full when the browser's estimate said its next payload did not fit | until 2026-11-15 | the estimate is not the limit (WebKit after removals, a private window the other way); only a refused write is | an engine whose estimate is exact |
-| HDF5 string heaps loaded as one union after every piece | 2026-10-28 | 10M at 150 ms: 86.2 → 68.8 s, but 100M at 20 ms HTTP/2 got slower (72.0 → 87.7 s): a barrier on a fast link | — |
-| Fixed batches of a round of the link's requests | 2026-10-28 | 100M HTTP/2 87.1 s, against 71.8 s with no batching | replaced 2026-10-29 by the room rule, now in `HeapStream`: load when the link has a free slot, gather while requests queue (10M 150 ms 77.0 s; 20 ms HTTP/2 within 2% of no batching) |
-| Never fetching again any byte inside a gap | 2026-10-30 | no duplicate bytes, but more requests (5 → 8 in the HDF5 gene pricing test, about 1,000 more at 10M over HTTP/1.1) | — |
 | A request budget per heap run for obs names | 2026-10-30 | 0.1% share 4.95 → 7.69 s and 241 → 376 MB | — |
 | Asking held heap bytes at once; a window bounded by file span | 2026-10-30 | every cell 436 → 566 MB; no gain | — |
 | A whole heap collection asked up front when its tail was expected to hold a kept name | 2026-10-30 | 15-25% fewer requests, 0.5-16 MB more bytes | knowing a collection's size before its first read |
@@ -1653,16 +1504,6 @@ same. HTTP/2 was not measured.
   takes its own pass. Removing it needs analyses that take a gene's entries
   in stored order with each worker holding the groups by stored row, or
   spread shares opened in store order: not built.
-- **Share round trips (fixed 2026-10-30, browser re-measure pending):** a
-  raise in place after a lowered share used to fit the gene sample again and
-  opened genes for every cell (50M: 4.49M → every cell; markers after a round
-  trip 62-81 s against 15 s without one; the 50M DE allocation failure in
-  {doc}`27_decisions_memory_model`). The same cells now come back with their
-  sample (see Decisions), verified in Node only; the 10M and 50M browser runs
-  of the fixed code are not taken yet. Still fitted over the link as
-  measured: a share never opened before (the decode rate measured on small
-  reads under-prices it), and the earlier opening's in-memory gene index is
-  not carried through the lowered share (the kept index serves it).
 - **A gene sample on this computer with every core busy:** a source on this
   computer is priced as the computer at rest (see Decisions: a disk's rate,
   its shortest round trip), and openings right after other runs, or with four
@@ -1679,8 +1520,7 @@ same. HTTP/2 was not measured.
   cells at 36 round trips, though the reader holds every byte of the file
   from that one request, and reads genes for a sample of them
   (`tests/browser/held-machine.spec.mjs`). The specs hold the link they plan
-  on ({doc}`14_testing_ci_and_release_process`, `utils/machine.js`); the
-  app's pricing is as it was. A cheaper remedy than a prior was seen and not
+  on ({doc}`14_testing_ci_and_release_process`, `utils/machine.js`). A cheaper remedy than a prior was seen and not
   made: a read whose bytes the reader already holds could be priced as no
   request. A later visit is not concerned where an earlier one kept the gene
   index of every open cell (`everyGeneKept`).
@@ -1692,12 +1532,7 @@ same. HTTP/2 was not measured.
   cell. The full pass costs what a single run does, so the time to the final
   result is that plus the sample pass: 10M-cell Zarr store, every cell,
   Chromium, a second run on the same page: differential expression 3.0 s →
-  7.3 s, marker genes 3.3 s → 4.2 s. The figures recorded here before
-  (markers 16 s and DE 36 s after a share round trip) were mostly not this:
-  the harness's `--single-pass` never cleared the costs (it looked the module
-  up in the page's resource timing buffer, which a 10M page fills before the
-  module loads), and the reads after a round trip were slow of their own
-  (fixed: see Decisions, 2026-10-31). To do: the full pass reuses the sample
+  7.3 s, marker genes 3.3 s → 4.2 s. To do: the full pass reuses the sample
   pass's work, or the sample pass is skipped when the full pass is priced
   short.
 - Per-read O(cells) work remains in DE at 10M (the distinct-cells check and
@@ -1717,31 +1552,10 @@ same. HTTP/2 was not measured.
 - A host naming only a tag made from the bytes shows a rewrite of a store
   only when the consolidated metadata's bytes change: one keeping every shape
   and attribute and changing only values is not seen.
-- **CSC `.h5ad` over a slow link (40,000 cells, 150 ms, 5 MB/s):** 100 genes
-  read in 2.5–3.3 s and 81–122 requests from one run to the next (the plan
-  follows the link measured from the opening's few reads); the DE read
-  1.8–2.8 s.
-- **Spread shares in every cell's block order:** in the browser proofs
-  (Chromium and Firefox; Tabula Sapiens and HLCA over S3 at 1% and 10%
-  uniform and every cell, two visits each, no page error) a share's first
-  picture costs what every cell's does (the opening's metadata) and once
-  more: Tabula Sapiens 1 % 12.4 s against 10.9 s for every cell (Chromium),
-  HLCA 1 % 17.1 s against 14.7 s (Firefox); single runs over S3, not
-  separated from its noise. Revisits draw every share in 1.2–1.9 s. The
-  harness's DE read at 1% reported 2–4 cells read (the gene sample's cells in
-  the two groups), against 138–406 for every cell. A WebKit crash on the
-  second visit of a 1% uniform share is not yet traced.
-- **WebKit:** every app run records the page error "Fetch API cannot load
-  http: /127.0.0.1:<port>/ due to access control checks" (the harness's page
-  port); not traced to the app or the harness.
 - **A background top-up on a closed reader** (after Apply) logs "this._root
   is null"; nothing is affected.
-- **Kept data removed once:** kept data is stamped with a code fingerprint,
-  so everything kept by a version before the fingerprints was removed on its
-  first visit.
 - **The catalog of kept data:** a listing still reads every record (one
-  `getAll`: tens of milliseconds at ten thousand records, measured before
-  the catalog as raw IndexedDB reads), and room making and the idle
+  `getAll`), and room making and the idle
   collection read them too; none is on an opening's path. The names in the
   storage are compared with the catalog once a day and when the Stored
   dialog opens, so a directory the catalog does not know (a database

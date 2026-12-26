@@ -118,7 +118,6 @@ The rest of the page is what they stand on.
 | {ref}`compute-record-integration` | corrections for batches: Harmony's clusters and corrections of a latent space, BBKNN's graph over the search in every batch, ComBat as two tables of the genes in PCA's program, how the next steps take a correction (`mapped: 'replace'`), batch mixing's space before (`compare_to`), Carry over, the note where another field splits the cells as the batches do, their references and what the page took |
 | {ref}`compute-record-workflow-agent-atlas` | workflow 4: the chat's agent clusters He on its own and shows it as figure cards, kept, reloaded, exported, shared, applied in Python and R and replayed on Garcia, in three engines; the live runs on Haiku, Sonnet and Opus 5.5 |
 | {ref}`compute-record-round-trip` | the round-trip matrix: one case table of every AnnData round trip, run by the three repositories' drivers; an R object read whole by the web app |
-| {ref}`compute-record-done-means` | what was asked of Compute, item by item, with what holds it and what still waits |
 
 ### What the measurements were taken on
 
@@ -157,8 +156,7 @@ Each page is one subsystem, and each opens with an At a glance: what the subsyst
 code and tests live, the dated decisions that bind it, its numbers now, and the pages beside it. A topic stands on
 one page, the page of what it changes, whichever wave wrote it; where a page holds parts of several waves, they share
 one set of sections (what it does now, the decisions, the measurements, what was tried, the limits, where the code
-lives), a later part under a sub-heading of its own in each. A page's numbers are the latest measured; where a later
-measurement replaced one, the page says the earlier ones in a line, and {doc}`ledger` keeps the text as it stood.
+lives), a later part under a sub-heading of its own in each. A page's numbers are the latest measured.
 Pages 02 and 03 hold what several subsystems share: the budgets, the acceptance walks and the tests' tooling (02),
 and the numeric library every kernel calls (03). The parts listed under At a glance are the record as each wave wrote
 it; the table's last column names the topics a page took in from another part, and the part they came from.
@@ -166,13 +164,13 @@ it; the table's last column names the topics a page took in from another part, a
 | Page | Its parts | Also holds, from other parts |
 | --- | --- | --- |
 | {doc}`Methods and the registry <01_methods_and_registry>` | {ref}`the methods and the registry <compute-record-methods>` | a result's words and a push's answer, one home for each shared rule, drift (after the trajectory) |
-| {doc}`Budgets and acceptance <02_budgets_and_acceptance>` | {ref}`the budgets <compute-record-budgets>`, {ref}`workflow 3 at full size <compute-record-workflow-refine>`, {ref}`workflow 4 <compute-record-workflow-agent-atlas>`, {ref}`done means <compute-record-done-means>` | workflow 1 (Prepare), workflow 2 (the trajectory on the page), the embeddings' walk; the tests and their tooling (after the trajectory) |
+| {doc}`Budgets and acceptance <02_budgets_and_acceptance>` | {ref}`the budgets <compute-record-budgets>`, {ref}`workflow 3 at full size <compute-record-workflow-refine>`, {ref}`workflow 4 <compute-record-workflow-agent-atlas>` | workflow 1 (Prepare), workflow 2 (the trajectory on the page), the embeddings' walk; the tests and their tooling (after the trajectory) |
 | {doc}`Numeric library <03_numeric_library>` | {ref}`the numeric library <compute-record-numerics>`, {ref}`the embeddings' groundwork <compute-record-embeddings-groundwork>` | limma, TMM and log-CPM, the correctly rounded logarithm, the perplexity search and LISI (quality and the graph tools) |
 | {doc}`Neighbor search <04_neighbor_search>` | {ref}`the neighbor search <compute-record-neighbors>` | the search at many neighbours (the embeddings) |
 | {doc}`Engine and worker gang <05_engine_and_worker_gang>` | {ref}`the engine and the worker gang <compute-record-engine>` | |
 | {doc}`Frames <06_frames>` | {ref}`the page's frames <compute-record-frames>` | frames, the GPU and one Suo opener (workflow 3) |
 | {doc}`Matrix pass <07_matrix_pass>` | {ref}`the matrix pass <compute-record-pass>` | |
-| {doc}`Computed store <08_computed_store>` | {ref}`the computed store <compute-record-store>`, {ref}`the history's arrays in storage <compute-record-pool>` | kept data made again once (after the trajectory) |
+| {doc}`Computed store <08_computed_store>` | {ref}`the computed store <compute-record-store>`, {ref}`the history's arrays in storage <compute-record-pool>` | |
 | {doc}`Mounted view and reads <09_mounted_view_and_reads>` | {ref}`the mounted view <compute-record-mounted>` | an element read as parts and a feed read stored, a stored set that cannot be read, a MuData modality with no matrix (after the trajectory) |
 | {doc}`Actions and the computed domain <10_actions_and_computed_domain>` | {ref}`the action layer's parts <compute-record-actions>`, {ref}`the computed domain <compute-record-domain>` | |
 | {doc}`Run, queue and price <11_run_queue_and_price>` | {ref}`the run, the queue, the price <compute-record-run>` | the price of a method in two parts, a run's own parts (after the trajectory) |
@@ -196,7 +194,6 @@ it; the table's last column names the topics a page took in from another part, a
 | {doc}`Perturbation screens <31_perturbation_screens>` | {ref}`perturbation strength <compute-record-perturbation>`, {ref}`perturbed cells <compute-record-mixscape>` | |
 | {doc}`RNA velocity <33_rna_velocity>` | {ref}`RNA velocity <compute-record-velocity>` | |
 | {doc}`The first analysis's defaults <34_first_analysis_defaults>` | {ref}`the first analysis's defaults <compute-record-defaults>` | |
-| {doc}`Ledger <ledger>` | every superseded measurement, as it stood, with what replaced it | |
 
 ## Where to change X
 
@@ -292,5 +289,4 @@ are files of `cellucid/tests/`, as in the note above.
 31_perturbation_screens
 33_rna_velocity
 34_first_analysis_defaults
-ledger
 ```

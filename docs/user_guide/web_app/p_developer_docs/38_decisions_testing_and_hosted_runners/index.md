@@ -5,8 +5,7 @@ does every browser spec run on a fixed device, why does no test sleep, why do
 contracts count instead of timing, what did the hosted CI runners show
 that a developer machine did not, and how is the site built, served and kept
 from a stale cache?"** It records the decisions with their
-dates, the runs and numbers behind them, what was tried and taken out, and
-what is still open. How to run and write tests (the commands, the rules as a
+dates, the runs and numbers behind them, and what is still open. How to run and write tests (the commands, the rules as a
 list, the checklists) is {doc}`../14_testing_ci_and_release_process`, and this
 page does not repeat it. A story about the product that a test found belongs
 to that product's record; a story about a runner, a fixture or a wait belongs
@@ -38,13 +37,12 @@ these docs, where the day of the decision itself was not recorded.
 ## In force
 
 One line a rule, as the code has it today, by topic. The dates lead to the rows that made the rule and say why.
-A row that no line leads to is no longer in force.
 
 ### Running the suites
 - `npm test` runs every contract file, each in a worker thread of the runner. A file that needs a process of its own imports `tests/helpers/process-of-its-own.mjs` and says why. ([2026-11-18](01_contract_suite.md#testing-contract-test-file-runs-entry), [2026-11-21](01_contract_suite.md#testing-contract-file-runs-entry-module))
 - Two short sets answer first: `npm run test:core` and `npm run test:browser:smoke`. Their lists are in `scripts/test-suites.mjs`. ([2026-11-12](01_contract_suite.md#testing-two-short-sets-answer-first))
 - The core tier takes at most 20 s on 32 CPUs of the development server, with 1 s to spare, as the median of five runs. ([2026-11-18](01_contract_suite.md#testing-core-tier-keeps-15-list), [2026-12-20](01_contract_suite.md#testing-core-tier-bar-20-32))
-- A file or a case is in core while it reaches code the rest of core does not. A sweep, another language's runtime or a large example runs in `npm test`. ([2026-11-18](01_contract_suite.md#testing-core-tier-keeps-15-list), [2026-11-18](01_contract_suite.md#testing-core-runs-compute-chain-end), [2026-11-18](01_contract_suite.md#testing-program-comparison-makes-distinct-cut), [2026-12-04](01_contract_suite.md#testing-core-compares-program-first-example), [2026-12-06](01_contract_suite.md#testing-test-gang-worker-toy-pool), [2026-12-06](01_contract_suite.md#testing-core-list-refitted-rule-wave))
+- A file or a case is in core while it reaches code the rest of core does not. A sweep, another language's runtime or a large example runs in `npm test`. ([2026-11-18](01_contract_suite.md#testing-core-tier-keeps-15-list), [2026-11-18](01_contract_suite.md#testing-core-runs-compute-chain-end), [2026-11-18](01_contract_suite.md#testing-program-comparison-makes-distinct-cut), [2026-12-04](01_contract_suite.md#testing-core-compares-program-first-example), [2026-12-06](01_contract_suite.md#testing-test-gang-worker-toy-pool))
 - Files start longest first. One that outlasts the rest on a large machine is split. ([2026-12-20](01_contract_suite.md#testing-contract-runner-starts-files-longest), [2026-12-20](01_contract_suite.md#testing-file-tests-outlast-rest-run))
 - A runner starts no more at once than its CPUs and its memory hold, in the web app, in Python and in R. ([2026-12-20](01_contract_suite.md#testing-test-runner-files-run-side), [2026-12-20](01_contract_suite.md#testing-test-runner-starts-no-memory), [2026-12-20](01_contract_suite.md#testing-cellucid-python-suite-runs-process))
 - A file is stopped after 5 minutes without a finished test, never for its total time. A test's own `timeout` is a fence for a hang, not a budget. ([2026-11-01](01_contract_suite.md#testing-contract-suite-bounds-progress-not), [2026-11-06](01_contract_suite.md#testing-contract-about-cost-counts-not))
@@ -219,7 +217,7 @@ A row that no line leads to is no longer in force.
 ### Build, bundles and the code cache
 - A push puts nothing live. A commit of `main` goes live after its tests and, where it raised the viewer protocol, after the package that speaks it is on PyPI. The site only goes forward by itself, and says which commit it serves. ([2026-12-22](04_build_code_cache_and_tools.md#testing-site-goes-live-after-tests), [2026-12-22](04_build_code_cache_and_tools.md#testing-each-deploy-run-asks-whole-question), [2026-12-22](04_build_code_cache_and_tools.md#testing-site-says-commit-it-serves))
 - The site serves every file of the commit but `.github/`. ([2026-12-22](04_build_code_cache_and_tools.md#testing-site-serves-whole-commit))
-- A page runs its sources only where a server of the working tree marked it. Every other page runs bundles named by their content. ([2026-10-25](04_build_code_cache_and_tools.md#testing-served-name-localhost-127-0), [2026-11-12](04_build_code_cache_and_tools.md#testing-deployed-runs-bundle-module-graph), [2026-12-20](04_build_code_cache_and_tools.md#testing-runs-sources-starts-workers-theirs))
+- A page runs its sources only where a server of the working tree marked it. Every other page runs bundles named by their content. ([2026-11-12](04_build_code_cache_and_tools.md#testing-deployed-runs-bundle-module-graph), [2026-12-20](04_build_code_cache_and_tools.md#testing-runs-sources-starts-workers-theirs))
 - An external module of the page bundle imports only externals. ([2026-11-12](04_build_code_cache_and_tools.md#testing-external-module-bundle-imports-nothing))
 - A worker's bundle keeps its names and loses only comments and whitespace. The page bundle is minified whole. ([2026-12-20](04_build_code_cache_and_tools.md#testing-worker-bundle-modules-code-without))
 - The page's start is about a dozen files of like size, divided by the build, and holds no part the app asks for on demand. ([2026-12-24](04_build_code_cache_and_tools.md#testing-start-divided-into-few-files))
@@ -313,8 +311,7 @@ A row that no line leads to is no longer in force.
 | {doc}`Waiting for state and the fixed device <02_waiting_and_fixed_device>` | What a browser spec waits for, what the page still has under way, waits that follow the renderer's speed, the fixed device |
 | {doc}`Hosted runners and engines <03_hosted_runners_and_engines>` | What the runners and the engines do by themselves, comparing pixels; shards, ports and servers |
 | {doc}`The build, the code cache and the tools <04_build_code_cache_and_tools>` | The build, the bundles and the code cache; a browser run's scratch folder; the documentation's capture tool; the measuring scripts and the scale run; CI's shard count and its viewers job |
-| {doc}`Measurements and known limits <measurements>` | What was measured, what was tried and taken out, what is still open |
-| {doc}`Superseded decisions <superseded>` | Each decision a later one overtook whole, as it stood |
+| {doc}`Measurements and known limits <measurements>` | What was measured, and what is still open |
 
 ## Where the code and tests live
 
@@ -367,5 +364,4 @@ A row that no line leads to is no longer in force.
 03_hosted_runners_and_engines
 04_build_code_cache_and_tools
 measurements
-superseded
 ```

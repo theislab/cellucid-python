@@ -624,8 +624,6 @@ stored `X_umap` (`scripts/generate-ingest-reference.py`, `tests/fixtures/compute
 | Neighbourhood kept on the placement | 0.329185 | 0.326118 (to 0.329401) | — | 0.294517 |
 | Labels around each placed cell | 0.911255 | 0.904221 (to 0.910173) | — | 0.899351 |
 
-Earlier ({doc}`ledger`): 0.328824 and 0.907468 at every seed, when the five seeds placed the cells alike.
-
 Centred by the reference's means: accuracy 0.919913. Planned and run as the page runs it, onto a reference storing
 scanpy's components the labels, confidence, projection and placement equal the kernel's on what the plan hands it, to
 the byte; onto a reference with none, gene selection and PCA are made on it first and the labels equal the kernel's
@@ -636,10 +634,7 @@ neighbours, 100 epochs) the median cell moves 0.384 from its own place, under th
 15th neighbour on the embedding (0.692): it lands among its own neighbours (farthest 2.44; 90th percentile 0.68, 99th
 1.12). That is the transform's tolerance the exact case is held to. At Suo, the parts this chain runs: the prototype's whole
 chain about 28 s shared and 39 s handed in Node (gene selection, PCA, projection, the reference's graph, the search,
-labels, 100 epochs); the browser's whole run at Suo is the scale row's. The agents' tool `compute_ingest` was 2,635
-characters at wave 4's end (the Compute tools 58,351 with it, the ceiling; {ref}`compute-record-pictures-cards`); the
-neighbours left to Automatic and the list of labelings have added 183 to the Compute tools since. Earlier
-({doc}`ledger`): 2,629 and 58,315 when the method was built, before wave 4's last tools and fixes.
+labels, 100 epochs); the browser's whole run at Suo is the scale row's.
 
 **A sample as the reference** (the Pancreas pair, end to end): a reference storing scanpy's `X_pca` with
 `varm['PCs']` beside an `X_scVI` reads scanpy's components (the kernel's numbers to the byte); one storing an `X_pca`

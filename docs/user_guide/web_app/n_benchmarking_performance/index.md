@@ -135,11 +135,11 @@ Surprising “performance cliffs” like category explosion, too many views, GPU
 Symptom-based debugging for lag, freezes, context loss, and slow loads.
 :::
 
-:::{grid-item-card} {octicon}`image;1.5em;sd-mr-1` Verified captures
+:::{grid-item-card} {octicon}`image;1.5em;sd-mr-1` Captures
 :link: 08_screenshots
 :link-type: doc
 
-The benchmark panel, the historical acceptance samples, and what layout shape
+The benchmark panel, one million generated points, and what layout shape
 costs.
 :::
 

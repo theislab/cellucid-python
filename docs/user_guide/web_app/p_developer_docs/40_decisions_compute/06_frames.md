@@ -14,7 +14,7 @@
   with its thread free. On handed-over buffers a gang's messages go through the page. A kept copy's blobs are read
   with at most 8 MB in flight.
 - **Numbers now.** The latest series (2026-11-16, deployed page): Chromium and Firefox hold 17 to 34 ms on both
-  transports. WebKit's long frames are listed and traced under Measurements. Earlier series are in {doc}`ledger`.
+  transports. WebKit's long frames are listed and traced under Measurements.
 - **Related.** How the scale spec holds each step: {doc}`02_budgets_and_acceptance`. The gang:
   {doc}`05_engine_and_worker_gang`.
 
@@ -384,7 +384,7 @@ and of its landing:
 
 Chromium and Firefox hold the bar on both transports. The nine elements'
 digests are one value in the six first runs (gangs of 8, 5 and 3) and in
-the two second ones, and equal to those of the series before. Both first
+the two second ones. Both first
 WebKit runs had another job's headless Chromium at 100% of a core beside
 them (the run's own log saw loads of up to 54), so they are not measurements
 of the bar; the second run on shared memory is the quiet one. In it the
@@ -394,17 +394,6 @@ The second run on handed-over buffers rose to a load of 37 during the run;
 its 198 ms in Leiden lowered the gang only from 8 to 7, so most of it was
 the page's thread not running, and it was not seen in either diagnostic run
 of that chain (none, and 51 ms). No budget was widened.
-
-Earlier series, on the code of their day, are in {doc}`ledger`: served from this machine's sources
-(2026-11-15), Firefox's search had one frame of 67 ms on shared memory and WebKit's Leiden 189 ms on
-handed-over buffers; with a gang's messages through the page and the rule on the longest interval, WebKit's
-Leiden reached 217 ms; with them over ports between the members, Firefox's search on handed-over buffers
-183 ms; and before the card and the graph frame were cured, Chromium's landing of neighbors took 350 ms on
-shared memory and 250 ms on handed-over buffers.
-
-One Chromium run on handed-over buffers at a load of 23 → 29 had a frame of
-5.2 s during the neighbors step; it did not come again at any load and its
-cause was not isolated.
 
 **The notification stack** (WebKit, 5,414 elements):
 
@@ -491,15 +480,6 @@ actions.
   canvas, eight workers passing 10.5 GB through the page while the page
   holds its own thread 300 ms every 700 ms: longest frame 300 ms (Firefox)
   and 283 ms (Chromium), counted 20 and 17 ms, count 8.
-- *An idle page a gang starves still teaches.* In the suite's Chromium the
-  count went to 1 in one walk, for the 2.3 s frame the page waited for with
-  its thread free: the rule's own case, on a machine without a GPU. In
-  Firefox, the port mesh of six and of eight workers (load 12): the watch
-  counted 59 and 66 ms and the rule answered 5 of 6 and 7 of 8 workers (by
-  the frames' own timestamps the same two runs had 84 and 200 ms). In
-  WebKit, a UMAP of the 561,947-cell dataset on 8 workers of an otherwise
-  idle page: one frame of 84 ms in the search, a wait, and the next UMAP ran
-  on 5.
 - *More workers than cores.* 24 workers that exchange nothing on this
   10-core machine made no frame over 50 ms in any engine (50 ms at most in
   Firefox, 17 in Chromium, 20 in WebKit).
@@ -786,74 +766,6 @@ before and after alike. A main frame of about 640 ms wall and 6 ms thread at a
 page's first Compute run is headless Chromium's software-GL frame of every Suo
 cell, with no worker running.
 
-**The alone set in three engines** (2026-11-21, the wave's final code, each run
-alone at a one-minute load of 5.8 to 8.0):
-
-| Test | Chromium | Firefox | WebKit |
-| --- | --- | --- | --- |
-| `compute-scale` Prepare, shared | 3 of 3 pass | 3 of 3 pass | 0 of 4: PCA's frame 61 to 132 ms in 3 (the inspector's); once each neighbors' frame 84 ms (the inspector's), gene selection's frame 78 ms, and QC flags' memory price ({ref}`compute-record-run`, Known limits) |
-| `compute-scale` Prepare, handed | 3 of 3 pass | 0 of 3: PCA's price 0.32 to 0.33 in 3 (the driver's time); PCA's frame 56 ms once | 0 of 3: "held beyond" 2.75 to 2.82 GB in 3, PCA's frame 88 to 340 ms in 3, neighbors' start 85 ms once |
-| `compute-scale` graph, shared | 1 of 1 | 1 of 1 | 1 of 1 |
-| `compute-scale` graph, handed | 1 of 1 | 3 of 4 (the machine's load, above) | 0 of 1: neighbors' start 73 ms, the first UMAP's end 61 ms, UMAP again's start 66 ms (WebKit's pressure handler), Leiden 134 and 92 ms (the inspector's) |
-| `compute-workflow-counts`, both datasets | 2 passed | 2 passed | 2 passed |
-| `compute-never-blocking` | 2 passed | 2 passed | 2 passed |
-
-Each red row beside the bare harness, matched by clock with WebKit's lines: the
-handed neighbors' start holds frames of 71 and 74 ms at 15:52:08.999 and
-15:52:10.032, against WebContent's "Received memory pressure event: 16" at
-15:52:08.989 and the kernel's "exceeded mem limit: ActiveSoft 2048 MB" at
-15:52:10.092, UMAP again's start 51 ms at 15:53:17.168 against the next
-pressure event at 15:53:17.161, the page process holding 2.78 GiB after the
-first UMAP; handed PCA's frames of 69 and 57 ms end at 16:00:19.863 and .980,
-against the kernel's limit line at 16:00:20.017, the footprint going from 0.78
-GiB before PCA to 2.71 at once and 2.45 four seconds later, 2.15 GB above the
-model. WebKit's shared Prepare once had a `seurat_v3` frame of 177 ms through
-Playwright while the machine's load rose from 3.6 to 41.6; bare, 19, 23 and 27
-ms in three runs alone. Its gene-selection frame of 78 ms came once in four runs
-with no pressure line in WebKit's log, four minutes after a dosed probe had
-driven the load over 200; bare it is 20 ms. One Firefox handed run had a PCA
-frame of 56 ms through Playwright in a 340 s PCA of 122,689 requests; in the
-driver's reproduction with 100,000 responses one block of ten had a frame of 59
-ms under Playwright and none over 17 ms with no driver.
-
-**The frame after a handed neighbors run in Firefox** (2026-11-22; Firefox 1572,
-handed buffers, Suo, Playwright; the one-minute load beside each). The final
-gate's round r1 recorded the neighbors' frame after the run at 8, 57, 49 and
-25 ms over four runs of 'Suo, handed: Prepare' (loads 3 to 8), against 17 ms in
-six of six in Chromium. Gecko profiles of that frame (the gate's 25 ms run, and
-two runs with the profiler on from startup, 33 and 17 ms; loads 3.2 to 10.6),
-each sample mapped to its source through the page bundle's source maps, show
-in the frames after the run:
-
-- the run's landing: the graph mounted (`applyMount`), the mapping controls drawn
-  again for the new graph, the history's record of the step (value pool, the
-  domains' capture, staleness), the State panel's graph drawn with forced
-  layouts (`ui/modules/state/graph.js` reads `clientHeight`, `offsetHeight` and
-  `scrollTop` between writes), the session header captured and autosaved: 10 to
-  18 ms in the busiest frame;
-- the test's own polling of the page at rest (`waitForPageAtRest`: an evaluation
-  and a locator, run by Juggler through its debugger): 6 to 9 ms in a frame;
-- the driver's hooks for the 8 workers ended and the 8 started: 1 to 2.5 ms in
-  each of two or three frames;
-- Firefox joining each ended worker's thread (`nsThread::Shutdown`, a nested
-  event loop on the main thread, nested up to five deep as the eight threads free
-  their arenas);
-- the close's own script (`_restartGang`, `startWorker`, `withHanded`): about
-  1 ms; incremental GC slices of up to 3 ms.
-
-A frame over 50 ms is several of these in one frame; Firefox alone runs Juggler's
-hooks and its evaluations on the page's main thread, joins ended worker threads
-there, and lays the State panel out slowest. Probes of neighbors alone again and
-again: on Suo's stored `X_pca`, 10 runs, 14 to 25 ms after the run (load 2.3 to
-3.7); after Prepare's PCA, 8 runs with the profiler on, 19 to 33 ms (load 2.7 to
-8.6); none reached 50 ms. With the starts one a frame, 'Suo, handed: Prepare'
-alone in Firefox four times (`HEAVY_ALONE=1 HEAVY_LOAD=8`): the neighbors'
-frame after the run was 16, 25, 16 and 25 ms (loads 4.0 to 10.2, 3.1 to 7.2, 3.3
-to 8.7, 3.8 to 7.5), every frame of every step at most 39 ms (PCA's, while it
-ran); the gate's 57 and 49 ms frames came back in none of 24 runs, with or
-without the change. Chromium alone, shared and handed: every frame 17 ms, the
-steps as before (QC 2.9 and 3.0 s, PCA 28.4 and 29.0 s; load 7.7 to 13.3).
-
 **What the measurement's own sampling costs** (2026-11-22, the scale spec's
 Prepare on Suo, alone, `HEAVY_LOAD=8`; `sampledMs`, the longest read of the
 memory model in a run): at rest, Suo open, 0.04 ms (median) and 0.3 ms at most
@@ -947,10 +859,10 @@ points) before; after, none outside the two faces, 21 characters in the symbols 
   bmalloc/libpas). Not measured in Safari itself.
 - **What is Playwright's.** Firefox's handed PCA through Playwright is mostly
   Juggler's (its price is a third of its time there, and its budget of 542 s and
-  the chain's of 572 s are the driver's more than the app's); the upstream report
-  is "Playwright (Firefox): each response costs more the more responses the page
-  has had" (for github.com/microsoft/playwright, Juggler's `ResponseStorage`),
-  with a reproduction that runs no Cellucid code. WebKit's frames over the bar in
+  the chain's of 572 s are the driver's more than the app's);
+  Playwright mended Juggler's `ResponseStorage` in Firefox build r1578
+  ([issue 43990](https://github.com/microsoft/playwright/issues/43990)), after
+  the 1.65.0 the tests run on. WebKit's frames over the bar in
   its shared Prepare and its handed Leiden, and its handed PCA's budget of 283 s
   and chain's of 314 s, are the Web Inspector's that Playwright attaches
   (`NetworkResourcesData::removeCachedResource` linear in every request the page

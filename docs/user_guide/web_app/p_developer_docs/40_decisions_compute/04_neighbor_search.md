@@ -298,8 +298,7 @@ of a phase's stated work, shared / handed over): `neighbor-search`: `finite` 3.3
 (d + kappa)` (a leaf's cell is a distance and its place in a list of `kappa`): at Suo
 (24 dimensions) it took 0.347 to 0.375 ns at k 15, 30, 60 and 91, where its time over
 the count without `kappa` rose from 0.65 to 1.76 with k (2026-12-09). `recall` is flat in
-k there: 247 to 272 ms at k 15 to 91. Earlier ({doc}`ledger`), as the slowest of the
-three engines ran each phase on shared memory: `init` 0.63, `recall` 0.14. How true the stated work is,
+k there: 247 to 272 ms at k 15 to 91. How true the stated work is,
 each phase's measured time over its count across 45 Node runs (562,000 to 5
 million cells, 24 and 50 dimensions, `kappa` 14 to 45, 16 to 48 trees): the
 most over the least is 1.55 for `trees`, 1.81 for `init`, 2.26 for

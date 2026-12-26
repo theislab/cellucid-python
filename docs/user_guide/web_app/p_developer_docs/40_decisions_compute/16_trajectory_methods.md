@@ -1313,10 +1313,7 @@ At Suo `D` is held on shared memory (2.72 GB in the arena, the plan's peak
 s, the order 1.5–1.9 s (one refinement), the fates 1.5 s, opening the second
 part 0.13 s; the longest frame 18–24 ms. The budget is **29 s**, and **64 s**
 with the diffusion maps made first, set from runs from Run to landed through
-the product (the trajectory at Suo, below). Earlier ({doc}`ledger`): 44 s and
-78 s, 1.6 × the median of these runs; the price before a run was 55.6–55.7 s,
-2.0× the median, most of it the shortest paths' rate stated when the search
-was JavaScript. On Pancreas from the root (cell 92,
+the product (the trajectory at Suo, below). On Pancreas from the root (cell 92,
 Palantir's own): velocity up the gradient for 0.749 of the cells (bar 0.66),
 the pseudotime's Spearman 0.99990–0.99994 against Palantir's five seeds;
 with Alpha, Beta, Delta and Epsilon named each endocrine type's fate is led

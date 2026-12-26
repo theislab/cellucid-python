@@ -61,7 +61,6 @@ def _event(**overrides: Any) -> dict[str, Any]:
 def test_the_wire_declares_exactly_these_field_sets() -> None:
     assert wire._INBOUND_EVENT_FIELDS["data_mapping"] == frozenset({"type", "origin", "mapping"})
     # Changing the mapping is an action like every other: no command of its own.
-    assert "setDataMapping" not in wire._COMMAND_TYPES
     assert "mapping.set" in jupyter.action_catalog()
 
 

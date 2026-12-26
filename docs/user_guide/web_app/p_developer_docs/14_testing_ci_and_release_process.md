@@ -858,9 +858,11 @@ A reference fixture an outside tool made (scanpy, edgeR and limma) is the file
 in git, with no digest beside it. What does keep a digest does a job with it:
 the SHA-256 test vectors, the downloaded compiler and codec sources and the
 module they build, the web asset list the packages cache the app by, the
-sample datasets' build records, the content hashes a session file is made of,
-the conda recipe's source, and the image digest in a documentation
-screenshot's record.
+sample datasets' build records, the sources and files of cellucid-library's
+published versions, the content hashes a session file is made of, the git blob
+ids by which the web app and cellucid-annotation's validator know a community
+annotation repository's own schemas, the conda recipe's source, and the image
+digest in a documentation screenshot's record.
 
 (browser-spec-stability)=
 ### Browser specs that wait for state, not time
@@ -1482,8 +1484,9 @@ safe with it.
   `tests/history-stress-harness.test.mjs` is the short check in `npm test`;
   the long runs and the opt-in browser spec
   (`CELLUCID_HISTORY_STRESS=1 npx playwright test tests/browser/history-stress.spec.mjs --project=chromium`,
-  a 1M-cell page, run alone) measure against the budgets and results in
-  `tests/stress/RESULTS.md`.
+  a 1M-cell page, run alone) are described in `tests/stress/RESULTS.md`, and
+  the budgets and results they are measured against stand in
+  {doc}`33_decisions_actions_domains_and_history`.
 - **Live agents** (`npm run test:live-agents`): the specs in
   `tests/browser/live-agents/` against the real Anthropic and OpenAI APIs,
   Chromium, one worker. They need the developer's keys (the environment's
@@ -1806,7 +1809,7 @@ What the tests cannot see is checked by hand before a release's commit is pushed
 3) Confirm dataset loading works in the target deployment environment (CORS, mixed content, CSP).
 4) Confirm the dataset host answers range requests with `206` and does not re-encode AnnData files (see {doc}`03_build_run_and_deployment`).
 5) Confirm session save/load and export still work.
-6) If community annotation is enabled, confirm worker origin + CORS allowlist are correct (see `cellucid/assets/js/app/community-annotations/REPO_SETUP.md`).
+6) If community annotation is enabled, confirm worker origin + CORS allowlist are correct (see `cellucid/docs/github-oauth-cloudflare-setup.md`).
 
 ---
 

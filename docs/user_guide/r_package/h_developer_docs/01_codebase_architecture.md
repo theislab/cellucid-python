@@ -164,19 +164,17 @@ writing, so they exercise the cleanup in step 5. `cellucid_view()` runs steps
 - A change to what the store holds is coordinated with `cellucid-python` and the
   web app; see {doc}`../c_data_preparation_api/09_cellucid_ready_anndata_specification`.
 - Keeping some genes (`gene_identifiers`) subsets nothing: the kept genes are
-  positions the gene-major arrays read, and no value is copied (Measurements).
+  positions the gene-major arrays read, and no value is copied.
 - The gene-major arrays of a genes × cells `dgCMatrix` are made without its
   transpose (pointers counted from the row indices, then one pass over the
   cells): 8 bytes a value held with float32 data, where `Matrix::t()` would
   make a `dgCMatrix` of 12.
 - The help pages under `man/` are the only copy of the help text, written by
   hand or, for the actions, from the action catalog; no roxygen comment may appear under `R/` (`test-current-contract.R`),
-  so there is no second copy to diverge from the pages (Measurements).
+  so there is no second copy to diverge from the pages.
 
 ## Measurements
 
 | What | When | Measured |
 |---|---|---|
 | Reading a block of a BPCells matrix (`R/backed-matrix.R`, `.backed_blocks`) | by 2026-11-01 | BPCells' own conversion to a `dgCMatrix` builds the matrix through `Matrix::sparseMatrix()`, which took two thirds of a pass: for 44M values, 2.2 s, against 0.7 s when the block is written into memory as BPCells' own compressed arrays (`write_matrix_memory()`, values as doubles) and those are read as they are |
-| Keeping some genes (`gene_identifiers`) as a row subset of the matrix | until 2026-10-26 | It copied every value; the kept genes are now positions the gene-major arrays read |
-| Help text as roxygen comments under `R/` beside the pages of `man/` | by 2026-07-31 | The two copies of the same text had diverged; the pages are the only copy and `test-current-contract.R` refuses a roxygen comment |

@@ -178,7 +178,7 @@ disagrees replaces the row, it does not sit beside it.
 | 2026-10-29 | The JavaScript decoders stay as each family's second decoder (`formats/zarr/codecs/javascript/`). | Firefox runs them faster than its WebAssembly, for zstd, LZ4 and Blosc alike (below). | Deleting a decoder that still wins on one engine. |
 | 2026-10-29 | `'wasm-unsafe-eval'` added to the app page's `script-src` only. | Compiling WebAssembly needs it; workers inherit the page's policy. JavaScript evaluation stays refused. | `'unsafe-eval'`; granting it on other pages. |
 | 2026-10-29 | The decoder is chosen per family and size class by a probe at the pool's width, with every worker busy. | A decoder fast on one core can be slowest at eight (Firefox DEFLATE). Comparing at the same width and dispatch cancels the pool's own costs. | One-core measurements; per-message wall time (see below). |
-| 2026-10-30 | Before a decision, a read uses the engine's measured prior; measuring happens only after 1 s with no read; decisions are kept in IndexedDB. | Measuring on a person's read made first genes slower (Firefox zstd first gene 119 → 206 ms in one run). Keeping decisions meant only a first visit measured (superseded on 2026-11-16, below: a kept decision is measured again once a visit). | Exploring with untested decoders on a read. |
+| 2026-10-30 | Before a decision, a read uses the engine's measured prior; measuring happens only after 1 s with no read; decisions are kept in IndexedDB. | Measuring on a person's read made first genes slower (Firefox zstd first gene 119 → 206 ms in one run). | Exploring with untested decoders on a read. |
 | 2026-11-16 | A kept decision is a starting point: its key is measured again once per reader thread in each visit, while idle, and the record follows | A recalled decision was trusted until the browser, the module or the core count changed, so a wrong record (one taken on a busy machine, or edited) decided every later visit's decoding unmeasured. Seeded with the slower DEFLATE decoder for every size class, WebKit and Chromium corrected size classes 16 and 17 in the first opening and 18 in the second; Firefox's record stayed as seeded, and the run does not tell whether it was measured again with the same outcome or not measured | A record trusted until its version changes |
 | 2026-10-30 | Chromium starts Zstandard and Blosc from JavaScript; the probe counts its warm-up phase. | Same-tree A/B (10M CSR Zarr, first gene, JavaScript tree → WebAssembly): Chromium zstd 175–244 → 386–678 ms, bit-shuffled Blosc-LZ4 111–360 → 357–488; each worker compiles the module and a gene's few chunks never leave V8's baseline tier. LZ4 stays WebAssembly (319 → 196). A warmed benchmark (WebAssembly zstd 4,069 against 2,144 MB/s) would keep choosing it, hence the counted warm-up. | Naming the engine in the decision (the prior is only the start; the measurement decides). |
 | by 2026-11-12 | The platform's `DecompressionStream` is fed its input in 32 KiB slices. | WebKit's decompressor inflates whatever is written to it at once: a chunk written whole expanded a 60 MB bomb past its 1 KiB declared size. | Writing a chunk to the stream whole. |
@@ -213,18 +213,6 @@ Cells without numbers: the probe chose the decoder named; that summary kept
 no rates for them. Firefox's prior for 538 KB zlib chunks is fflate, and the
 probe overruled it with native: the prior is a first guess only.
 
-**The pool in Node** (four worker threads, real chunks, each decoder fixed
-in the pool against the probe free, MB/s): the probe kept the pool's fastest
-in all six cases measured: h5py-sized DEFLATE native 621 vs fflate 572,
-zlib 538 KB 1,429 vs 454, Zstandard WebAssembly 2,726 vs JavaScript 1,209,
-LZ4 8,045 vs 2,518, Blosc-LZ4 4,498 vs 3,002, Blosc-zlib native 1,769 vs
-fflate 340.
-
-**Decoding keeps up** (Node, local Suo `.h5ad`): every value of its
-expression matrix 210 → 175 ms (121 ms to decode the chunks all at once),
-its neighbor graph 110 → 100 ms (54 ms), once the next group is fetched
-while one decodes.
-
 **One core, the app's WebAssembly against the JavaScript decoder (MB/s,
 2026-10-30):** Chromium zstd 662 / 346, LZ4 2,593 / 685, bit shuffle
 1,179 / 236; WebKit zstd 620 / 411, LZ4 2,645 / 728; **Firefox zstd 79 / 257,
@@ -238,25 +226,6 @@ fastest on one core can be slowest on many (Firefox's `DecompressionStream`
 on small DEFLATE chunks, above). Node (V8), one core, 2026-10-29, real float32 chunks re-encoded by numcodecs, byte-identical, the JavaScript decoders → the WebAssembly ones:
 zstd 345 → 717, LZ4 664 → 2,695, Blosc-LZ4 841 → 1,224, bit shuffle
 236 → 1,108, blosclz 710 → 968, Blosc-zlib 614 to 648 → 638 to 685.
-
-**End to end.** Full HLCA (2,282,447 cells) from its CELLxGENE link, first
-gene, JavaScript-only tree of 2026-10-29 → WebAssembly tree, one run each:
-Chromium 12.8 → 3.9 s, Firefox 12.4 → 5.4 s, WebKit 11.8 → 4.4 s. The gain is
-not the decoders' alone: the earlier tree also lacked other read-path work
-of the same days. Synthetic 10M-cell CSR Zarr stores per codec over loopback
-(three repetitions per engine, 2026-10-30): run-to-run spread is wider than
-the differences (Chromium LZ4 first gene 113 to 400 ms on the
-JavaScript-only tree, 383 to 663 ms on the WebAssembly tree before the
-priors and idle-only measuring landed).
-
-**Same-tree A/B, first gene (2026-10-30, 10M CSR Zarr over loopback,
-three runs, median ms, JavaScript-only copy → this tree; next gene in
-brackets).** Chromium zstd 49 → 59 (127 → 109), bit shuffle 49 → 58
-(123 → 115), Blosc-LZ4 44 → 42 (111 → 105), LZ4 48 → 50 (110 → 127);
-Firefox zstd 32 → 37 (105 → 97), bit shuffle 33 → 39 (95 → 103), Blosc-LZ4
-27 → 33 (96 → 101), LZ4 46 → 35 (106 → 101). Zstandard and Blosc ran the same
-JavaScript decoders in both trees; the remaining 5 to 10 ms was the read
-path's check (decision above, removed; a later A/B confirms it).
 
 (decoders-no-compiler-promise)=
 ### No promise of the engine's compiler is waited for
@@ -313,11 +282,8 @@ says Node).
 |---|---|---|---|
 | numcodecs 0.3.2 (emscripten builds of zstd and c-blosc) | 2026-10-27 | Not adopted: Firefox 0.27× (zstd) and 0.25× (Blosc-LZ4) the app's decoders. `@bokuweb/zstd-wasm` does not load in a browser without a bundler; fzstd 0.1.1 decoded 35 to 72 MB/s (2026-10-28). | Replaced by the lean decode-only build. |
 | A decode width per codec, chosen by throughput (`DecodeWidth`) | 2026-10-28 | Reverted: it settled on wrong widths when dispatch, not the decoder, bounded throughput. Chromium `.h5ad` 1M 1,838 → 1,076 MB/s, Zarr 10M 2,093 → 1,149; Firefox unchanged. | Replaced by the decoder probe at a fixed width. |
-| WebAssembly as the only decoder for zstd, LZ4 and Blosc | 2026-10-29 | Firefox 3 to 5× slower; the JavaScript decoders came back the same day as candidates. | A family whose WebAssembly wins in every engine at every width may drop its `js` decoder. |
 | Probe timing per message (wall time inside the worker) | 2026-10-29 | Chose wrong: Firefox kept native at 292 MB/s where fflate gave 882; WebKit took fflate at 363 where native gave 1,063. Two interleaved messages counted an async decoder's time twice, and too few bytes reached the compiler tiers. | Replaced by phases of one decoder, a warm-up phase, and busy time measured in the pool's thread. |
-| Measuring on a person's read | 2026-10-29 | First genes slower in single runs (Firefox zstd 119 → 206 ms; Chromium LZ4 and Blosc 180 to 310 ms slower). Measuring messages also slipped between a read's waves. | Replaced by priors, idle-only measuring after 1 s with no read, and kept decisions. |
 | Compiling the module once in the reader thread and posting the compiled `WebAssembly.Module` to each decode worker | 2026-10-30 | Reverted: in Chromium the run ended with no result in 2 of 4 runs with the change, 0 of 4 with it reverted, 0 of 4 on the JavaScript-only tree; an earlier set failed 8 of 12 (0 of 24 in Firefox and WebKit). Cause not found. | The cause understood, then 12 of 12 clean Chromium runs before it lands again. Each worker fetches (from the service worker's cache) and compiles the module itself meanwhile. |
-| Cell exports: workers decode into reused buffers and return only the rows an export keeps | 2026-10-30 | Reverted: chunks two runs touch were fetched and decoded twice, nothing was cached, and the peak barely moved (HLCA core `.h5ad` export, Chromium: 754 s before, timed out at 780 s after). | One read per export part listing all its row ranges, each chunk decoded once and cut on the worker: a reader change, see {doc}`25_decisions_exports`. |
 
 ## Known limits and open items
 
@@ -333,8 +299,6 @@ says Node).
 - **Small chunks keep the prior.** Chunks under `POOL_MIN_BYTES` are never
   sampled, so their size classes are decided by the engine's prior, not
   measured.
-- **First gene against the JavaScript-only tree** is not yet shown to be no
-  slower in every engine × codec; repeated runs are open.
 - **Compiled-module sharing** (above) is open until its Chromium failure is
   understood.
 - **`.mtx.zst` text matrices** are not recognized by the input-format

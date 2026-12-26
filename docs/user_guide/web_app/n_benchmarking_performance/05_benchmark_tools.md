@@ -127,7 +127,7 @@ eight options, in the order they appear:
 
 | Pattern | What it produces | Use it to test |
 |---|---|---|
-| **Model surface** *(default)* | Points sampled over a loaded 3D model surface | A dense, structured shell — the pattern the acceptance samples used |
+| **Model surface** *(default)* | Points sampled over a loaded 3D model surface | A dense, structured shell — the pattern of the picture in {doc}`08_screenshots` |
 | **Atlas-like** | Many groups spread across the space | “Many groups across space” intuition |
 | **Batch effects** | Offset duplicate structure | Overlapping-population intuition |
 | **Gaussian clusters** | Compact blobs | The closest analogue to a clustered embedding |

@@ -6,8 +6,7 @@
   and on handed-over buffers): its time to the price the page said before it, its memory to the model's count, and
   its frames where the page draws on a GPU; the budgets this machine was measured against; and the acceptance
   walks of waves 3 and 4 that run the methods as a person or an agent does. The budgets belong to this machine and
-  are recorded, not tested. They are not limits of the product. What was asked of
-  Compute, with the evidence for each item and what still waits, is {ref}`compute-record-done-means`.
+  are recorded, not tested. They are not limits of the product.
 - **Where it lives.** `tests/browser/compute-scale.spec.mjs`, run only in the set of tests run alone, with
   `tests/browser/helpers/compute-run-measure.mjs` (`timeHeldToPrice`). The walks are `compute-workflow-refine.spec` (workflow 3) and `agent-workflow4.spec` (workflow 4),
   with helpers in `tests/browser/helpers/` (`compute-run-measure.mjs`, `suo-sample.mjs`).
@@ -293,8 +292,7 @@ each miss has its cause, none of them a limit of an engine. The bar is gone sinc
 - *Handed over, batch mixing's neighbors count 7.48 GiB, over 5 GiB, by design*: each
   handed member holds every buffer but a pair's partner, its own parts of owned state and a
   graph held by rows whole ({doc}`05_engine_and_worker_gang`). Label propagation (3.86 GiB) and condition
-  enrichment (4.93) are under the bar since 2026-12-09. Earlier ({doc}`ledger`): 6.51,
-  7.86 and 5.05 GiB.
+  enrichment (4.93) are under the bar since 2026-12-09.
 
 Label propagation at Suo on handed-over buffers, three runs alone (2026-12-10, load 3.2
 to 6.0 at start, 2.9 to 9.3 through the runs): 11 steps 6.73 to 6.79 s (budget 14), 30
@@ -617,7 +615,7 @@ side: 2,856 and 3,574 cells), so the search's work is the same in every run, wha
   count over 5 GiB is reasonable when the price is honest, the run fits without swapping and the size follows from the
   data: batch mixing's 7.48 GiB (each member reads the k = 91 lists of a round anywhere; no swap on a quiet run). The
   diffusion map's 5.39 GiB, t-SNE's 7.58 and Palantir's 6.96 hold copies (the graph as made beside its ordered copy;
-  `neighbor-graph-weights`' outputs whole in every member), recorded as known regressions with their fix.
+  `neighbor-graph-weights`' outputs whole in every member).
 - **t-SNE's test has 25 minutes.** Firefox plans its handed runs on one worker: the test took 878 and 885 s when it
   finished and stopped at 15 minutes in three runs at the second gate; WebKit took 578 to 703 s, Chromium 346 s.
 - **Doublets are a test of their own.** Handed over in Firefox, timed through its driver, doublets alone take 680 to 694 s
@@ -811,60 +809,6 @@ Each figure's picture in the share: 50 KB (the view, 930 × 540) and 32 KB (the 
 | The instruction lines | `app/agent/instructions.js` | `agent-bridge`, `compute-methods-contract` (the methods named) |
 | The card's Make, the mounts | `app/agent/chat/figure-card.js`, `app/compute/computed-data.js` (`subscribe`) | `agent-figure-cards.spec` |
 | The load's order: the conversation before the results made again | `app/history/history.js` (`readSaved`), `app/session/session-serializer.js` (`received`) | `history-v2-core` (a load's order), `history-autosave`, the walk's share computed on open |
-
-(compute-record-done-means)=
-## Done means: what was asked of Compute, and what holds it
-
-What Compute was asked to be when it is done, item by item, with the evidence that would fail if the item broke. The last
-whole run is wave 5's gate (2026-12-12): every suite of every repository and every spec in three engines whole in its
-first round; the fix rounds' specs and the smoke specs in three engines in its second; the contract suite, the docs
-build, pytest's core and every scale row and price walk alone in three engines, on the final tree, in its third. The
-states, as of 2026-12-12:
-
-- **Held**: its evidence ran in that gate and passed, but for what the row names. It runs again in the next whole run.
-
-| Asked | What holds it | State |
-| --- | --- | --- |
-| Workflow 1: counts to clusters, from a raw 10x file | `compute-workflow-counts.spec` on planted counts and the 10k PBMCs, saved, read by scanpy and applied by both packages | Held |
-| Workflow 2: a trajectory on Pancreas | `compute-workflow-trajectory.spec`: a root named and clicked, Palantir's fates, PAGA drawn and exported, gene trends, checked against the stored velocity; an agent's walk of the same | Held |
-| Workflow 3: refine Suo at full size and save into its folder | `compute-workflow-refine.spec`: the cut, doublets by sample, the save (into the folder in Chromium, a copy elsewhere), scanpy and both packages reading it | Held, with two limits: automation cannot grant write permission on a real folder, so that check is by hand; and "read by Seurat" is the AnnData read into R by anndataR as an `.h5ad` and turned into a Seurat object (anndataR 1.2.3 leaves out the arrays of the Zarr format 2 stores Cellucid writes), or the session applied to a Seurat object of the same cells, since Seurat itself reads no AnnData |
-| Workflow 4: an agent does it, shown as live figures | `agent-workflow4.spec` with a scripted model: on He, reopened, exported, shared, applied in Python and R and replayed on Garcia | Held. The live walk (`tests/browser/live-agents/workflow4.spec.mjs`, run by hand in Chromium) passed once on each of Haiku, Sonnet and Opus 5.5 on 2026-12-12: each computed neighbors, Leiden and PAGA, ran its methods on the graph it had computed, and showed a view card and a diagnostic card |
-| The scale bar, measured in three engines | `compute-scale.spec` (each time held to its price), `compute-never-blocking.spec` | Held where a row exists, but for the rows red by design (Known limits of this page, {doc}`05_engine_and_worker_gang` and {doc}`06_frames`): handed over, the diffusion map, t-SNE and Palantir hold copies handed over (batch mixing's count over 5 GiB is reasonable); Firefox's and WebKit's handed `layoutQualityTwo` is priced under its count; Firefox's handed doublets repeat goes over its budget through the driver; WebKit's frames during handed doublets, Palantir's landing frame in Chromium, and pictures over 50 ms in Firefox and WebKit ({doc}`21_pictures_and_figure_cards`). The trajectory and the embeddings on handed-over buffers hold in Chromium and Firefox; in WebKit their prices and memory hold, and their frames over 50 ms fall with its content process's memory pressure ({doc}`06_frames`). Safari itself is timed by hand: the engine here is Playwright's WebKit. Ten million cells (the prototypes' kernels, {doc}`04_neighbor_search`): Firefox 445 s and Chromium at 50 dimensions 529 s; WebKit loses its page at 10 million near 9.1 GB and holds 7.5 million in 251 s |
-| The prices are tests | the scale spec's `timeHeldToPrice`; each step held to its price in the workflow specs' alone runs; `compute-run-contract` | Held for every row that exists, the handed rows of the trajectory and the embeddings among them, each run alone in three engines; the rows red by design are in the row above |
-| Every method validated for correctness and quality | a `compute-validation-<method>` test for each of the 28 methods, required by `compute-methods-contract` | Held for all 28 |
-| The same result in every engine, at any number of workers, on both transports | the `compute-determinism-*` specs and `scripts/compare-determinism.mjs` | Held on one processor and operating system; another is not run |
-| Covered by tests that fail when something is missing | `compute-methods-contract`, `compute-registry-contract` | Held; every format, method and structure has a round-trip case |
-| After a long day, memory and storage where the rules say | `compute-long-day.spec`, `kept-catalog-bounds` | Held |
-| Nothing that worked before is broken | every suite of every repository, in three engines | Held: every suite whole in the gate's first round, whose only red was the wave's own and was fixed (an empty stream asked for no slots; the options form keeps what a person has open; a check R cannot run reads "not run"); the fixes' specs and the smoke specs again in three engines in its second round. What stays red is in each page's Known limits. The specs run whole again on the final tree before a push |
-| The docs, both packages, the changelogs and the shared files agree with the code | `sync-shared-files.mjs --check`, the version sweep, the docs contract tests and the `-W` build | Held: the shared files' check, the version sweep (`VERDICT: OK`), the docs contract tests and the `-W` build ran at the gate; the changelogs and READMEs are written |
-
-The requirements under them:
-
-| Asked | What holds it | State |
-| --- | --- | --- |
-| A computed array is first class: color, filter, legends, the mapping, views, overlays, figures, agents, history, sessions, AnnData, Python and R | the `compute-first-class*` specs, and a row of their matrix for every structure | Held |
-| The existing analyses run on it, differential expression between sub-clusters among them | the same walks ({doc}`19_clustering_and_scores`) | Held, with differential expression between two computed sub-clusters |
-| The families of methods asked for; diagnostics a parameter needs; doublets never scored across pooled samples | `METHODS`, each method's `diagnostics`, `compute-validation-scrublet` | Held |
-| A scanpy function that writes `obs`, `var`, `obsm`, `obsp` or `uns` is offered unless excluded | the registry, compared with scanpy 1.11.5: size factors are offered now; `tl.marker_gene_overlap` writes nothing, and the record of `tl.filter_rank_genes_groups` cannot be written by anndata, so both are left out ({doc}`15_prepare_methods`). Options scanpy has and Compute does not (DPT's branchings, other metrics and Gaussian weights, other graph layouts) are documented differences | Held |
-| The best method with each difference documented; own implementations, on the CPU | the generated method reference; no runtime dependency, `module-layers-contract` | Held |
-| Shared memory and handed-over buffers, one algorithm; isolation proven safe | the determinism specs on both; `cross-origin-isolation.spec`, `code-cache.spec` | Held; the live site is isolated only once it is published so |
-| No caps, priced before it starts, offering a smaller scope; a share never costs more than a larger one | `compute-run-contract`, `compute-methods-contract`, `compute-status-line.spec` ({doc}`11_run_queue_and_price`) | Held, with the offer of a smaller scope |
-| A stored latent space first; the missing steps named, priced and run by one Run; every scope | `compute-resolve-contract`, `compute-history-contract` | Held |
-| A result is a cache of its recipe, in storage, removed least used first and made again; seen and cleared in Session › Stored; sized from the browser's quota | `computed-store.spec`, `computed-store-contract`, `kept-stores-dialog.spec` | Held |
-| Session files carry finals as values and intermediates as recipes | `computed-session.spec`, `history-share-results.spec` | Held |
-| scanpy's keys, the file's own never overwritten; saving into the folder writes only what is new | `compute-registry-contract`, `anndata-in-place.spec`, `anndata-in-place-contract` | Held, the real folder by hand |
-| The written AnnData proven by a round-trip matrix; Python and R apply as the browser's copy does | the golden histories and {ref}`compute-record-round-trip` | Held: the goldens, and the matrix in the web app's, Python's and R's suites |
-| A notebook pushes an embedding or a graph | `compute-pushes.spec`, `compute-pushes-contract` | Held |
-| The history: undone, redone, branched, replayed, described, out of date | `compute-history-contract`, `history-golden-fixture` | Held |
-| A row a family and a Computed list, compact, in the background with Cancel | `compute-rows.spec`, `compute-status-line.spec`, `compute-never-blocking.spec` | Held |
-| A root by clicking a cell; Leiden by drawing, replayed with no gesture | `compute-cell-pick.spec`, `compute-gestures.spec` | Held |
-| PAGA over the embedding, offered only when the dataset has one; figures draw what the screen shows | `paga-overlay.spec`, `figure-export-multiview-parity.spec` | Held, with its absence when the dataset has no embedding |
-| Computed arrays in the data mapping | the first-class walks; cellucid-python's data-mapping contract | Held |
-| What a person can do, an agent can do; results read as numbers and as pictures; a lean tool list | `compute-methods-contract`, `analysis-picture.spec`, `compute-tools-budget` | Held, but for the pictures over the frame bar ({doc}`21_pictures_and_figure_cards`, Known limits) |
-| Live figure cards in the chat and through a connector | `agent-figure-cards.spec`, `relay-view-app.spec` | Held; the connector's card shows once the relay is published |
-| Opening is no slower as stored data grows | `kept-catalog-bounds`, `host-pace.spec` | Held by the calls counted; an opening with much kept data was not timed |
-| Density ink | `ink-passes.spec`, `ink-look.spec`, `figure-export.spec` ({doc}`../28_decisions_rendering_layers`, {doc}`../36_decisions_figure_export`) | Held |
-| No feature state in a link; versions together; the tutorials are the four workflows | `url-state-exact-contract`, the version sweep | Held; the tutorials were read against the interface's words and the specs that walk them, not walked by hand |
 
 ## Tests and tooling
 

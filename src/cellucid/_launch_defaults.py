@@ -109,7 +109,7 @@ def _optional_key(value: object, *, label: str) -> str | None:
 
 
 def _require_obsm_key(contents: AnnDataContents, key: str, *, label: str) -> int:
-    """The width of ``obsm[key]``, which must be a 2-D array."""
+    """The width of ``obsm[key]``, which must be a 2-D array, or a data frame the viewer shows as one."""
     if key not in contents.obsm:
         raise ArgumentError(
             "argument-embedding-unknown",

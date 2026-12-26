@@ -23,9 +23,10 @@ offered as a field of the cells, named by its element's key and the column,
 The web app (``data/obsm-column-fields.js``) and cellucid-r
 (``R/obsm-fields.R``) hold the same rule; ``obsm_column_fields.json`` (the
 web app's ``tests/fixtures/obsm-column-fields.json``) is the cases the three
-run. An apply uses it where it checks or reads a field: a field a step uses
-is held when the object's ``obs`` has it or when it names a column of the
-object's ``obsm``; a continuous copy of such a field reads that column.
+run. Which columns are listed as fields is the web app's part. An apply uses
+the rule where it checks or reads a field: a field a step uses is held when
+the object's ``obs`` has it or when it names a column of the object's
+``obsm``; a continuous copy of such a field reads that column.
 
 An entry is what the rule knows of one ``obsm`` element: ``{"key", "kind":
 "array", "width"}`` or ``{"key", "kind": "frame", "columns"}``, a data frame
@@ -35,7 +36,7 @@ or an array of named columns.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -130,42 +131,6 @@ def _require_entry(entry: Any, index: int) -> Mapping[str, Any]:
     raise ArgumentError("argument-obsm-entry", f"obsm['{entry['key']}'] is an array or a frame, not {kind!r}.")
 
 
-def _columns_of(entries: Sequence[Mapping[str, Any]]) -> Iterator[tuple[str, int | str]]:
-    """Each column of the entries, in their order and each element's columns in order."""
-    for index, raw in enumerate(entries):
-        entry = _require_entry(raw, index)
-        if entry["kind"] == "array":
-            for position in range(entry["width"]):
-                yield entry["key"], position
-        else:
-            for name in entry["columns"]:
-                yield entry["key"], name
-
-
-def obsm_column_fields(entries: Sequence[Mapping[str, Any]], obs_keys: Iterable[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The obsm column fields of the entries (``{key, obsm, column}``), in
-    their order and each element's columns in order, and the columns not
-    offered, each in its place with why (``reason``): ``"obs"``, an ``obs``
-    column holds the name; ``"ambiguous"``, a column of another element has
-    it too (each of them is listed so)."""
-    obs = set(obs_keys)
-    made: dict[str, int] = {}
-    for key, column in _columns_of(entries):
-        name = obsm_column_key(key, column)
-        made[name] = made.get(name, 0) + 1
-    fields: list[dict[str, Any]] = []
-    unlisted: list[dict[str, Any]] = []
-    for key, column in _columns_of(entries):
-        name = obsm_column_key(key, column)
-        if made[name] > 1:
-            unlisted.append({"key": name, "obsm": key, "column": column, "reason": "ambiguous"})
-        elif name in obs:
-            unlisted.append({"key": name, "obsm": key, "column": column, "reason": "obs"})
-        else:
-            fields.append({"key": name, "obsm": key, "column": column})
-    return fields, unlisted
-
-
 def parse_obsm_column_key(field_key: Any, entries: Sequence[Mapping[str, Any]]) -> tuple[str, int | str] | None:
     """The obsm column a field key names among the entries, by the rule:
     ``(key, column)`` for the one split of it at a ``[`` before its final
@@ -193,15 +158,6 @@ def parse_obsm_column_key(field_key: Any, entries: Sequence[Mapping[str, Any]]) 
                 found = (entry["key"], column)
         at = field_key.find("[", at + 1)
     return found
-
-
-def unlisted_obsm_column_words(item: Mapping[str, Any]) -> str:
-    """Why a column is not offered as a field, in one sentence."""
-    column = item["column"]
-    which = f"column {column}" if isinstance(column, int) else f"column '{column}'"
-    if item["reason"] == "obs":
-        return f"obsm['{item['obsm']}'] {which} is not listed: obs holds a column named {item['key']}."
-    return f"obsm['{item['obsm']}'] {which} is not listed: {item['key']} names a column of another obsm element too."
 
 
 def obsm_entries_of(shown: Any) -> list[dict[str, Any]]:

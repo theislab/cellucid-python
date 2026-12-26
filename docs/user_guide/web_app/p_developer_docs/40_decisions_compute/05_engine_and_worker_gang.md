@@ -995,7 +995,7 @@ leaves no cause for it inside a gang, and spares WebKit the whole collection it 
 | 2026-11-15 | A port is closed only after its end was answered | Firefox loses a message posted on a port closed before it is joined to its other end: an empty input's end, sent and closed in one task, never arrived (the one hang of the first browser run). Ports in use are also held from module-level sets, so no engine collects one whose only holder is its own handler | A sender that closes after its last piece |
 | 2026-11-15 | A chain on handed-over buffers is closed by ending its workers (on both transports since 2026-11-18, below) | It is the one sure way to give their arenas back; it costs 60 to 240 ms | A release message that leaves the memory to each worker's collector |
 | 2026-11-15 | A held worker is never replaced or retired; a cancelled task on one comes back at the next checkpoint | On a page that shares no memory it holds its part of the run | The pool's idle rule applied to a member |
-| 2026-11-15 | The worker count follows the page's frames, by the frame budget over the longest wait for a frame (replaced on 2026-12-20: by the typical second of a run, in halves, each change a trial, {ref}`compute-record-frames`) | Frames grew about as the workers did (Firefox on handed-over buffers over ports: 142 to 175 ms at 6 workers, 92 at 5, 108 to 117 at 4, 33 to 43 at 2 or 3). Lowering by one worker a chain from the pool's size did nothing while the search's own cap of 6 was under it, and needed four chains to settle | A worker count by engine name; one worker fewer a chain |
+| 2026-11-15 | The worker count follows the page's frames: by the typical second of a run, in halves, each change a trial ({ref}`compute-record-frames`) | Frames grew about as the workers did (Firefox on handed-over buffers over ports: 142 to 175 ms at 6 workers, 92 at 5, 108 to 117 at 4, 33 to 43 at 2 or 3). | A worker count by engine name; one worker fewer a chain |
 | 2026-11-15 | A raise that the next chain takes back doubles the wait before the next raise | A machine that holds only so many workers is asked for more ever more rarely | A probe every other chain for ever |
 | 2026-11-15 | Rates are stated by a program until a machine has run it, for each transport (`rates: {shared, handed}`, `numerics/program.js` `TRANSPORTS`; one code path reads them, `kernel-run.js` `stepTime`), as the middle of the three engines (what a stated rate is: the row of 2026-11-19 below) | A first run needs a price. The first build stated one number a phase, the slowest engine's shared-memory figure: it priced a first UMAP step on shared memory at 2.1 to 2.7 times its time (70.7 s said, 26.4 to 33.3 s taken in Chromium and WebKit) and neighbors on handed-over buffers at about half. A single UMAP price within a factor of 2 of every record would have to lie between 41.8 and 52.8 s, with no margin at either end, so each transport has its own. Restated from 32 records, every first price is 0.59 to 1.44 of the time taken ({ref}`compute-record-run`). The machine's own rates replace them from its first run | No price before the first run; one number for both transports; the slowest engine's shared figure for both |
 | 2026-11-15 | Measured rates are kept by worker count | The frame rule changes the workers between runs, and a phase does not scale linearly on every transport. Kept as worker-time and divided by the next count, a UMAP after a run that lowered the gang from 8 to 3 was priced at 8/3 of what was measured (176.5 s said in Firefox, 115.5 s in WebKit, against steps of 83.6 s and 55.6 s on 8 workers). A count that never ran now says it is an estimate | One rate a phase as worker-time; a scaling curve stated in code (a number of one machine and transport) |
@@ -1006,7 +1006,7 @@ leaves no cause for it inside a gang, and spares WebKit the whole collection it 
 | 2026-11-16 | A program may declare a streamed input, delivered in blocks during a phase into fixed slots; one protocol change, the same for both transports | A pass reads a matrix far larger than any arena would hold whole, and the engine already runs phases on both transports | A page-side pass driver; the matrix copied into the arena |
 | 2026-11-16 | A stream call's partials are integer counters, checked at run time in every executor | A float merged once a block would depend on where the blocks are cut, and the cut follows memory | Float partials on stream calls |
 | 2026-11-16 | The rule "every input and output at scope rows" is held by the comparison | Output lengths and bytes must be equal under every cut, orientation and slot count; a static check cannot see a row space | A static check |
-| 2026-11-17 | On handed-over buffers every block goes to every member (replaced on 2026-11-18: each member its share, below); two slots of 2^21 entries (16 MiB) | No frame passed 50 ms in any delivery measured; the relay of the blocks costs 3 to 9 % of a traversal with work. A third slot was faster in no engine; 64 MiB slots were 2 to 3 times slower everywhere, and 4 MiB slots quadruple the calls for at most 30 ms | A relay by owner; three slots; 4 or 64 MiB |
+| 2026-11-17 | On handed-over buffers a block is delivered in two slots of 2^21 entries (16 MiB) | No frame passed 50 ms in any delivery measured. A third slot was faster in no engine; 64 MiB slots were 2 to 3 times slower everywhere, and 4 MiB slots quadruple the calls for at most 30 ms | Three slots; 4 or 64 MiB |
 | 2026-11-17 | The slot count is the run's, not the program's | It changes no float, the comparison varies it, and a resident stream is then a choice of the plan | A `slots` field in a program |
 | 2026-11-17 | Handed-over runs by cells keep every member (no cap at 2) | With PCA's real kernels two members is the slowest choice in every engine (1.9 times six members in Chromium); the exchange of per-row state is 2 to 23 % of a run, not a quarter of a step as a stand-in had suggested | A lowering `workers` hook for cell-major programs |
 | 2026-11-17 | No core budget during a pass: the gang keeps its size (cores − 2) and the decoders theirs | Over six (engine, source) cells of a PCA prototype, every worker and every decoder had the smallest worst case against each cell's best (+17 %), the rule's default of 6 workers and 2 decoders the largest (+80 %, Firefox on the 10x `.h5`); oversubscribing cost no frames in Chromium and Firefox (17 to 25 ms longest) | `W + D ≤ cores − 2`; a decode lease |
@@ -1155,15 +1155,7 @@ change are in {ref}`compute-record-frames`.
   held to having several workers to take; a program whose every run is one
   worker's work (PAGA's) cannot show several, and the Node tests
   (`compute-kernel-examples`, `numerics-programs`) hold runs on several
-  workers. One test of every program's examples (and, before that, three
-  tests of one section each) grew with the registry: each run of an example
-  starts its own gang (about 0.2 s in Firefox under load), and wave 2's
-  programs took it past the 90-second bound in Firefox (load 13 to 21). After
-  the split (2026-11-24, `--workers=1`, each engine in its own heavy slot):
-  Chromium 4.1 min, the longest test 4.1 s (load 10 to 19); Firefox 5.6 min,
-  the longest 6.5 s (load 15 to 30); WebKit 5.7 min, the longest 5.9 s (load
-  11 to 24). At the end of the wave's build the comparison said "142 runs, 34
-  methods, 12 analyses: one result in chromium, firefox, webkit".
+  workers.
 - **Memory counted.** 339 MB shared; 1.91 GB on 6 handed-over workers (one
   318 MB arena each).
 - **A 64-bit arena.** 4.5 million cells at 50 dimensions (a tiled latent) in
@@ -1171,11 +1163,6 @@ change are in {ref}`compute-record-frames`.
   ms. The price before the run, from the stated rates, was 277 s.
 - **Prices.** A price made from a run's own rates repeats that run within
   3% on the same workers.
-- **The frame rule as it was first built, over five chains in one page**
-  (Firefox, handed over, over ports; the count then followed the longest
-  wait, {ref}`compute-record-frames` has today's rule): 6 workers (142 ms) → 3 (43 ms,
-  40 ms) → 4 (108 ms) → 2 (41 ms). The cost is time: 7.3 s at 6 workers,
-  9.0 s at 3, 11.5 s at 2.
 
 What an engine grants (Playwright's builds of 2026-11-15): one `ArrayBuffer`
 or `SharedArrayBuffer` of 8 GiB in Chromium and 16 GiB in Firefox and
@@ -1429,28 +1416,6 @@ A fold's pipeline fills and drains once a call, and its tiles are small
 messages (a gene unit's `l` columns); that cost is less than the share it
 replaces. Shared memory (3 runs): PCA 26.7 s, every frame 17 ms.
 
-**Values made once, in place** (2026-11-19, Chromium, the scale spec's Prepare
-alone, 3 runs a transport interleaved, each batch started at a one-minute load
-under 4):
-
-| | Before | After | Change (medians) |
-| --- | --- | --- | --- |
-| Shared PCA, s | 31.1, 30.7, 31.7 | 26.5, 26.5, 27.4 | −15 % |
-| Handed PCA, s | 38.2, 38.7, 41.5 | 33.5, 33.5, 33.2 | −13 % |
-| Shared PCA counted (bar 3 GiB) | 0.90–0.91 GiB | 0.90–0.91 GiB | none |
-| Handed PCA counted (bar 5 GiB) | 4.91 GiB | 4.91 GiB | none |
-| Handed: the gang's workers held / counted | 3.89 / 4.72 GiB | 4.00–4.09 / 4.72 GiB | held ≤ counted |
-
-Every pass program's examples under every cut, in one thread, reversed and
-guarded, and on node gangs of 3 on both transports, give one digest before and
-after; PCA's `values` ran in 54 of the cuts' runs. Before this, two other ways
-of making each value fewer times were measured and dropped (Tried and
-reverted): once a block on every traversal (one worker, the PBMC's PCA 49.0 →
-41.9 s; eight workers, three interleaved pairs, 10.8, 10.9, 11.2 s → 11.5,
-12.3, 12.3 s), and in a buffer of their own held for the run (Suo's shared PCA
-17 to 23 % faster, +0.16 GB counted, the step's browser peak past 3 GiB in 2
-of 5 runs).
-
 **The gang's garbage** (2026-11-21; WebKit of Playwright's build with no driver
 attached, the page driving itself, Suo; macOS `heap`, `sample`, `vm_stat` and
 the footprint each second). The scale spec saw WebKit's content process grow from 0.88 to
@@ -1475,18 +1440,11 @@ back within half a second of the gang's workers ending:
 4. **What it cost.** The growth paged the machine (about 60 MB free), and PCA's
    frames of 104 to 231 ms fell on its steps.
 
-After the change, the same shared Prepare, three runs alone: PCA 31.1 to 34.5 s,
-its longest frame 23 to 25 ms (every step's at most 37 ms), the footprint back
-within 0.04 GiB of where it was before PCA one second after it; "WebKit malloc"
-grows about 11 MB/s through PCA instead of 47. Chromium (PCA 34.5 s shared, 33.2
-s handed, every frame 17 ms, alone) and Firefox (shared) pass their rows, and a
-Node gang of two members takes the same time before and after.
 `numerics-held-memory-contract` runs `toy-units` (320,000 units a run, its
 declarations made once) on gangs of 1 and 3 over both transports and holds what
 the members' heaps allocate (V8's `total_allocated_bytes`, the members' clock
 stopped) under 32 bytes a unit, what an empty array or an object of one field
-takes: before the change 276 to 439 bytes a unit on shared memory and 1,648 to
-1,674 handed over. The least of up to 50 runs decides, the first under the bound
+takes. The least of up to 50 runs decides, the first under the bound
 being enough. What a member makes for each unit it makes in every run; V8 boxes
 the numbers of code it has not optimized yet, 65 to 400 bytes a unit by the gang
 and the transport, and optimizes beside the thread, after as many runs as the
@@ -1527,33 +1485,15 @@ harness, Suo, handed, gene selection then PCA):
    30,068 at 24 s, 3,402 once the workers end, and 75,388 `WebCore::MessageEvent`s
    alive at 24 s: the members keep every message they received.
 
-| | PCA | longest frame | footprint before PCA → 30 s after |
-| --- | --- | --- | --- |
-| before the tile was its message (3 runs) | 40.9, 42.2, 44.6 s | 164, 193, 188 ms | 0.77 → 2.15, 0.81 → 2.08, 0.85 → 1.94 (4 s) GiB |
-| after (3 runs) | 32.9, 32.2, 32.2 s | 113, 130, 118 ms | 0.79 → 1.31, 0.78 → 1.89, 0.83 → 1.82 GiB |
-
-Load 14 to 19 both times. The longest frame still spans the kernel's limit line
-in each run (WebKit's handler); a second PCA in the same page, past the limit
-already, takes 32.5 to 33.8 s with frames of 58 to 89 ms and leaves the
-footprint at 0.73 to 0.86 GiB. Chromium, alone, passes Prepare on both
-transports (PCA 26.8 s shared and 30.1 s handed, every frame at most 33 ms),
-with the determinism records unchanged.
-
 **What a handed member keeps** (2026-11-21; the same harness under the system
 allocator, so `heap` names what grows):
-
-| | 16 KB blocks, PCA's start → 24 s in | `MessageEvent`s alive at 24 s | PCA | longest frame |
-| --- | --- | --- | --- | --- |
-| before (3 runs) | +376, +388, +391 MB | 67,202 to 69,590 | 33.6 to 33.8 s | 130 to 241 ms |
-| `genes`' unit without its two arrays (1 run) | +136 MB | 72,459 | 33.7 s | 106 ms |
-| after the groups and the two-message exchange (3 runs) | +90, +99, +104 MB | 27,241 to 30,310 | 30.3 to 33.4 s | 91 to 99 ms |
 
 Each received message leaves its event and its data in a member that collects
 nothing: about 1.9 KB of heap blocks and 0.6 KB of small allocations each. In
 Node a middle member allocated 2.5 to 2.8 KB a tile of a run of folds with a
 message a tile, and 16 to 409 bytes with the groups. At Suo's size a call's 64
 tiles go down in 28 groups a hop on 8 members, 12 on 4. Chromium, alone: handed
-Prepare passes with PCA 27.4 s (30.1 before on this machine), every frame 17 ms;
+Prepare passes with PCA 27.4 s, every frame 17 ms;
 the determinism records are unchanged, byte for byte, in Chromium, Firefox and
 WebKit.
 
@@ -1570,8 +1510,7 @@ keeps once on a code path's first extra run, 100 to 300 KB: neighbor-exact's
 
 | Phases above 8 bytes a unit run (of 92) | bodies, JIT | bodies, interpreter | declarations, JIT | declarations, interpreter |
 | --- | --- | --- | --- | --- |
-| before | 84 | 79 | 87 | 86 |
-| after | 31 | 4 | 3 | 1 |
+| number | 31 | 4 | 3 | 1 |
 
 The interpreter (`--useJIT=false`) removes nothing a unit makes and boxes no
 double, so its count is what the code makes in any tier; the JIT's count adds
@@ -1583,70 +1522,7 @@ each step once, by 200 to 350 KB, between the second and a later number of
 extra runs, and are flat beyond (`logit` at 2, 102, 402, 1,602 and 3,202 extra
 runs: 3,479, 3,479, 3,680, 3,677, 3,676 KB): what the VM keeps once on a path's
 first runs, not a unit run's. Every phase of every program makes nothing a unit
-run. The largest before (bytes a unit run, interpreter): latent-columns `copy`
-144,880 (a view a row), hvg-pass `fit` 27,411 (loess's scratch object, options
-and views, a QR's answer a point), neighbor-exact `search` 16,390 (two views a
-row), neighbor-search `orderTop` 10,903 and `trees` 9,330 (node objects of the
-top levels, a generator), QC `place` 5,963 (the outputs' arrays and names),
-hvg-select `combine` 4,706 (key objects and a comparator), neighbor-search
-`recall` 2,736, leiden `iterate` 1,309, PCA `eigen` 1,104 and `start` 1,007, UMAP
-`solve` 967; most others 96 (one destructured pair); declarations 50 to 640
-bytes a unit (their arrays).
-
-WebKit, bare (the harness of "The gang's garbage"), Suo, gene selection then
-PCA on handed-over buffers, the system allocator, `heap` at 0, 12 and 24 s of
-PCA (JavaScriptCore's heap blocks are its 16 KB nodes):
-
-| Run | 16 KB blocks 0 s → 24 s | `MessageEvent`s at 24 s | PCA | longest frame | footprint before → after PCA | held beyond the model |
-| --- | --- | --- | --- | --- | --- | --- |
-| before, 1 | 3,688 → 9,745 (+95 MB) | 28,015 | 31.3 s | 85 ms | 0.70 → 0.76 GiB | 145 MB |
-| before, 2 | 3,196 → 9,674 (+101 MB) | 28,300 | 31.5 s | 83 ms | 0.70 → 0.77 GiB | 141 MB |
-| before, 3 | 3,205 → 9,677 (+101 MB) | 30,325 | 30.9 s | 101 ms | 0.68 → 0.88 GiB | 283 MB |
-| after, 1 | 4,067 → 5,824 (+27 MB) | 21,643 | 33.9 s | 99 ms | 0.79 → 0.76 GiB | 41 MB |
-| after, 2 | 3,566 → 5,282 (+27 MB) | 19,863 | 32.3 s | 106 ms | 0.75 → 0.97 GiB | 320 MB |
-| after, 3 | 3,310 → 6,785 (+54 MB) | 29,986 | 30.1 s | 91 ms | 0.68 → 0.85 GiB | 250 MB |
-
-The heap blocks the members keep through 24 s of a handed PCA fall from 95–101
-MB to 27–54 MB. What is left grows with the `MessageEvent`s alive (about 1.9 KB
-of blocks each, 20,000 to 30,000 at 24 s): the messages, not the units. The
-footprint right after PCA varies from run to run before and after (0.76 to
-0.97 GiB, system allocator): the small-malloc zone of the content process keeps
-freed pages in some runs (after, 2: its dirty small pages grew 100 MB at 20 s
-of PCA and stayed, while the malloc nodes grew 15 MB). PCA's time in WebKit is
-no budget here (loads 6 to 13).
-
-Chromium, handed Prepare from Suo, alone (`HEAVY_ALONE=1`, `HEAVY_LOAD=8`,
-loads 7 to 9 at the start), before and after by turns (ms; before six runs,
-after five):
-
-| Step | before | median | after | median |
-| --- | --- | --- | --- | --- |
-| qc | 3,376 2,842 2,756 2,822 2,767 2,803 | 2,813 | 2,872 2,889 2,914 2,977 2,835 | 2,889 |
-| flags | 154 149 151 154 141 149 | 150 | 144 156 162 147 149 | 149 |
-| hvg | 5,335 5,322 5,211 5,017 5,123 5,352 | 5,267 | 5,047 5,145 5,349 5,376 5,202 | 5,202 |
-| hvgV3 | 2,599 2,654 2,600 2,483 2,640 2,655 | 2,620 | 2,469 2,447 2,535 2,616 2,545 | 2,535 |
-| pca | 27,896 27,703 27,318 27,406 27,331 29,630 | 27,555 | 27,827 27,740 28,079 27,843 28,847 | 27,843 |
-| neighbors | 14,058 13,808 13,669 14,060 14,057 15,055 | 14,058 | 14,456 13,991 16,157 14,308 15,053 | 14,456 |
-
-A sixth run after, beside a JavaScriptCore shell, is left out (its PCA 30,352,
-neighbours 14,796). Every result is the same in every run. The medians of QC
-(+2.7 %), PCA (+1.0 %) and the neighbours (+2.8 %) are above the earlier ones,
-the gene selections' below (−1.2 %, −3.2 %), each within the spread of its own
-runs. The same code timed in Node holds them equal: the neighbour search and
-the graph's weights inline on 150,000 cells (18.9–19.1 s and 1.36–1.38 s before and
-after, three runs each by turns) and on a gang of eight handed over on 400,000
-cells (19.9–20.7 s, every phase within 3 % on member 0); QC inline by cells on
-300,000 × 3,000 (5.9–6.2 s). QC's `place` alone (562,000 rows, 40 genes) was 8
-ms slower with its numbers staged; written straight to the outputs it is 565
-against 563 ms. Every example of every app program and toy, both orientations,
-2 and 64 slots, inline, guarded and not (159 runs), gives the same bytes and
-summary before and after, and the determinism spec's record is the same in
-Chromium, Firefox and WebKit.
-
-**The engine's contract tests, waiting on events** (Node 26.11.1, load 19 to
-23, three runs each, the file alone): `numerics-engine-contract` 1.64–2.11 s
-before, 1.23–1.26 s after; `kernel-run-contract` 4.82–6.87 s before, 4.11–4.40
-s after.
+run.
 
 **The price by runs** (Chromium, alone, shared memory; from dispatch to the
 result landed). The engine's parts, from every program's examples run three
@@ -1691,23 +1567,7 @@ on the page, above). At Suo after: t-SNE with its neighbors made first 0.96
 (shared) and 1.03 (2 handed), ForceAtlas2 2D 1.03 and 3D 0.97 to 0.98, the
 density 3D by cell type 0.95 (shared) and 0.99 (handed).
 
-**The share rule with memory** (wave 3). The share check's price (Node, `holdMachine({cores: 8})`, 50 columns, the grid of `compute-methods-contract`; seconds,
-the bytes held at the peak, the workers), t-SNE with its own neighbors (k = 91) at 400,000 cells in the allowance of an
-8 GiB device (4 GiB):
-
-| Share | Handed over, before | Handed over, after | Shared, before and after |
-|---|---|---|---|
-| 10% | 21.3 s, 2.35 GB, 6 | 106.4 s, 0.37 GB, 1 | 14.4 s, 0.37 GB, 6 |
-| 25% | 47.3 s, 4.11 GB, 4 | 179.4 s, 0.92 GB, 1 | 26.8 s, 0.92 GB, 6 |
-| 50% | 312.1 s, 1.80 GB, 1 | 312.1 s, 1.80 GB, 1 | 48.5 s, 1.80 GB, 6 |
-| 100% | 565.9 s, 3.57 GB, 1 | 565.9 s, 3.57 GB, 1 | 90.9 s, 3.57 GB, 6 |
-
-Palantir there, handed over: 25% 19.0 s 3.56 GB and 50% 47.3 s 2.82 GB on 6 workers (its waypoints' distances held at
-25%, spilled at 50%) before; 27.5 s 1.61 GB and 53.9 s 2.37 GB on 5 (every cell's plan: 5 workers, the distances
-spilled) after. Before the rule the check found 107 shares priced above a larger one over its grid (165 on the methods of wave 3's
-later merges) (two transports;
-rooms of 4 GiB, 2 GiB and 512 MiB; 7,000, 60,000 and 400,000 cells; counts or not, 2 or 3 dimensions); after, none.
-
+**The share rule with memory** (Node, `holdMachine({cores: 8})`, 50 columns, the grid of `compute-methods-contract`).
 On the check's planted shape at Suo's size (561,947 cells, 24 columns; its t-SNE
 needs 4.95 GB on every cell, where Suo's own is priced at 2.49 GiB in the page): in the allowance of a 16 GiB device
 (Chromium on the reference machine) no plan on shared memory changes, and handed over t-SNE's shares take every cell's
@@ -2030,11 +1890,7 @@ times are compared, and the start left at the moment of a price is what a person
   `GRID_CONVOLUTION`'s 3D passes run in no method: their rates are the tree's
   bench and the 2D twins'.
 - **The first computation on a page** waits for the pool's workers to start, one a
-  frame, and the price counts that start ({doc}`11_run_queue_and_price`). The stated
-  rates that missed on a fresh page (`graph-eigen` handed over, `graph-order`'s
-  `components`) are stated again from the page. Earlier ({doc}`ledger`): a first
-  computation was priced at 0.42 to 0.56 of its time, a diffusion map on 2
-  handed-over workers at 3.06 times.
+  frame, and the price counts that start ({doc}`11_run_queue_and_price`).
 - **A page kept from its frames is seen only after three seconds of a run**,
   and answered by the next one: a chain never changes its workers while it
   runs. Each visit starts with every worker, so on a machine that is always

@@ -25,13 +25,11 @@ from scipy import sparse
 
 from cellucid.anndata_session._mudata import MuDataSessionView
 from cellucid.anndata_session._obsm_fields import (
-    obsm_column_fields,
     obsm_column_names,
     obsm_column_values,
     obsm_entries_of,
     obsm_name_lists,
     parse_obsm_column_key,
-    unlisted_obsm_column_words,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "obsm_column_fields.json"
@@ -44,11 +42,8 @@ def test_the_cases_are_the_web_apps_byte_for_byte() -> None:
 
 @pytest.mark.core
 @pytest.mark.parametrize("case", CASES["cases"], ids=[case["name"] for case in CASES["cases"]])
-def test_the_rule_gives_the_shared_cases_fields_unlisted_columns_and_parses(case: dict[str, Any]) -> None:
+def test_a_field_key_names_the_column_the_shared_cases_say(case: dict[str, Any]) -> None:
     assert CASES["schema"] == 1
-    fields, unlisted = obsm_column_fields(case["entries"], case["obsKeys"])
-    assert fields == case["fields"]
-    assert unlisted == case["unlisted"]
     for parse in case["parse"]:
         named = parse_obsm_column_key(parse["key"], case["entries"])
         want = parse["names"]
@@ -71,13 +66,13 @@ def test_the_uns_lists_that_may_name_an_arrays_columns_and_which_list_names_them
 @pytest.mark.core
 def test_an_entry_the_rule_cannot_read_is_refused() -> None:
     with refused("argument-obsm-entry"):
-        obsm_column_fields([{"key": "", "kind": "array", "width": 1}], [])
+        parse_obsm_column_key("X[0]", [{"key": "", "kind": "array", "width": 1}])
     with refused("argument-obsm-entry"):
         parse_obsm_column_key("X[0]", [{"key": "X", "kind": "array", "width": -1}])
     with refused("argument-obsm-entry"):
-        obsm_column_fields([{"key": "X", "kind": "frame", "columns": [0]}], [])
+        parse_obsm_column_key("X[0]", [{"key": "X", "kind": "frame", "columns": [0]}])
     with refused("argument-obsm-entry"):
-        obsm_column_fields([{"key": "X", "kind": "sparse"}], [])
+        parse_obsm_column_key("X[0]", [{"key": "X", "kind": "sparse"}])
 
 
 @pytest.mark.core
@@ -119,12 +114,6 @@ def test_an_objects_obsm_gives_the_entries_and_a_column_is_read_by_its_name() ->
     assert read("stacked[1]") == [1.0, 3.0, 5.0]
     assert parse_obsm_column_key("protein_expression[0]", entries) is None
     assert parse_obsm_column_key("labels[0]", entries) is None
-    assert unlisted_obsm_column_words({"key": "X_pca[0]", "obsm": "X_pca", "column": 0, "reason": "obs"}) == (
-        "obsm['X_pca'] column 0 is not listed: obs holds a column named X_pca[0]."
-    )
-    assert unlisted_obsm_column_words({"key": "t[a]", "obsm": "t", "column": "a", "reason": "ambiguous"}) == (
-        "obsm['t'] column 'a' is not listed: t[a] names a column of another obsm element too."
-    )
 
 
 @pytest.mark.core

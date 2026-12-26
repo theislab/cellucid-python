@@ -933,12 +933,12 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
   compared, each named by what it is ({ref}`compute-record-trajectory-page`). It was a list of two whose first was the
   reference; the form's picker hands a list on in the field's order, so every sign could be the other way round from
   what was asked. The column's legend says at its two ends what each is more of (an output's `ends`).
-- **The design is of samples** (superseded in part on 2026-12-22: of a sample's cells of one condition, the next
-  bullets), read of the cells' codes on the page before the chain (`kernel.sizedBy`, roles
+- **The design is of samples**, or of a sample's cells of one condition
+  (the next bullets), read of the cells' codes on the page before the chain (`kernel.sizedBy`, roles
   `condition`, `samples`, `covariate`): each sample's condition and covariate, R's `model.matrix(~ covariate +
   condition)` over the samples of the two conditions, a row of NaN for every other sample, which the test leaves out
-  (pertpy's design subset). `nhood-counts` counts each cell in its sample's column, as Milo counts. A sample of two
-  conditions (superseded on 2026-12-22: it is two units, below), of two covariate values or of none, and a covariate
+  (pertpy's design subset). `nhood-counts` counts each cell in its sample's column, as Milo counts. A unit
+  of two covariate values or of none, and a covariate
   that decides the condition (the design's rank by
   limma's rule, `limma.js` `designRank`: R's `qr`, LINPACK's `dqrdc2`, tolerance 1e-7, as `lmFit` and edgeR's fit take
   it), are refused before anything is made for the run.
@@ -1034,10 +1034,6 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
 - **Read back as shown.** The page shows a number in float32 (`getObsFieldData`); a column the file holds in float64
   (`doublet_score`, as scanpy writes it) is compared as the file's value rounded to float32, and a `by` table's mean
   (read from the result's own values) within float32's half unit and the additions' rounding.
-- **What a walk waits for.** A categories option's list opens with its search emptied and the cursor in it, in the
-  popover's `toggle` event, which every browser fires as a task after the list shows: text typed before that task is
-  erased (shown in the three engines by typing in the same task as the opening click). The walk types once the search
-  has the cursor, as a person does; the picker's late reset is older, on the known-regressions list.
 
 ### Measurements that justify it
 
@@ -1491,7 +1487,7 @@ row's (`family-row.js` `labelingOrder`, built since).
   program says how many cells were held off the target).
 - Batch mixing's neighbour search handed over holds nearly the whole arena in each member, so the run counts 7.48 GiB on
   8 workers at k = 91 at Suo, over the 5 GiB bar by design ({doc}`05_engine_and_worker_gang`, Known limits); condition
-  enrichment counts 4.93 GiB, under it. Earlier ({doc}`ledger`): 6.30 GiB at k = 91 and 5.05 at 31.
+  enrichment counts 4.93 GiB, under it.
 - Condition enrichment adjusts for categories only, no number; the two categories in the form are taken in the field's order (an agent
   or a package names the order). A design the codes alone refuse is refused before its neighbours are made; a refusal
   of one that they cannot decide (fewer than 3
@@ -1515,10 +1511,6 @@ row's (`family-row.js` `labelingOrder`, built since).
 
 - Not timed: the times at Suo are the scale spec's. The R side (Seurat, SingleCellExperiment) of a saved folder is
   workflow 3's and the first-class matrix's.
-- Found by the walk and fixed: a save into the folder said "Saved" before it kept the folder's handle again, so a
-  reload in that window lost the folder; the handle is now kept first (a contract test holds the order). Older, on
-  the known-regressions list: the categories list's late reset (above), and a long default text cut at the narrowest
-  sidebar.
 
 ### Where the code and tests live
 

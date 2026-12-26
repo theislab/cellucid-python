@@ -60,7 +60,7 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
 ```json
 {
   "createdAt": "2026-11-03T12:00:00.000Z",
-  "app": { "version": "0.9.9", "catalog": "<sha256 of the action catalog>" },
+  "app": { "version": "0.9.10", "catalog": "<sha256 of the action catalog>" },
   "actions": [
     { "type": "category.merge", "version": 1, "params": "<sha256 of its parameter schema>" }
   ],

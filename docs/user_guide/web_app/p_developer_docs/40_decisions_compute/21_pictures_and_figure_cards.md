@@ -322,12 +322,6 @@ against 11–23, scatter 57–62 against 21–30, box 49–69 against 16–17, b
 19–42. In Chromium and Firefox the two are the same. `analysis-picture.spec` holds that a second plot of the same
 colors, an update and a purge add or take no sheet, and that each plot keeps its colors.
 
-**The panel's downloads** of every plot type, written before and after in Chromium, Firefox and WebKit: the same bytes,
-the same pixels (Firefox writes a `deBG` chunk with a random id into every canvas PNG) or the same SVG but for Plotly's
-random ids; the one exception the heatmap without values that `heatmapgl` drew differently from run to run. Typing the
-category axes changes no picture whose names are not numbers (bar, box, violin, category and gene heatmaps, composition
-bars: SVG and PNG equal both ways).
-
 **Exported pictures** (`encodeFigure` at 800 wide, four pictures of Suo, five encodes, median, load 7.6–8.8):
 
 | Picture (Suo) | PNG as drawn (C / F / W) | JPEG 0.85 (C / F / W) | Encode (C / F / W) |
@@ -339,33 +333,10 @@ bars: SVG and PNG equal both ways).
 
 A ten-figure conversation adds about 0.2–0.6 MB to a share; no encode reaches a frame (largest 14 ms, WebKit).
 
-**The tool list** (`scripts/measure-tool-tokens.mjs`; before at wave 3's commit `9e7b066566`, after on the integration
-branch with every wave-4 tool and instruction line and the review's fixes, `94ce0fc1eb`; Anthropic's `count_tokens`, OpenAI's input-token
-count of its provider's default model, `gpt-6.1-sol`). Haiku, Sonnet and Opus 5.5 count every request alike (one
-tokenizer), so one Anthropic column stands for the three.
-
-| | Before | After | Change |
-| --- | --- | --- | --- |
-| Tools in the catalog | 223 | 226 | +3 |
-| The list as MCP JSON, characters | 268,988 | 276,855 | +7,867 |
-| Compute's part (as the ceiling test counts it), characters | 54,559 (34 tools) | 58,351 (36 tools) | +3,792 |
-| Instructions, chat / connector, characters | 14,423 / 14,267 | 15,562 / 15,246 | +1,139 / +979 |
-| **A chat request's fixed part, Anthropic tokens** (tools, `ask_person`, chat instructions, a one-word message) | **97,644** | **101,033** | **+3,389** |
-| The catalog's tools, Anthropic tokens | 92,811 | 95,802 | +2,991 |
-| Compute's part, Anthropic tokens (as a list / by difference) | 21,505 / 21,219 | 22,961 / 22,675 | +1,456 |
-| Instructions, chat / connector, Anthropic tokens | 4,443 / 4,412 | 4,841 / 4,756 | +398 / +344 |
-| The connector's request, Anthropic tokens | 97,325 | 100,660 | +3,335 |
-| A chat request, OpenAI tokens | 50,179 | 52,139 | +1,960 |
-| The catalog's tools / Compute's part (as a list), OpenAI tokens | 46,740 / 11,096 | 48,431 / 11,907 | +1,691 / +811 |
-
-The new tools, Anthropic tokens (characters as MCP JSON): `compute_ingest` 1,052 (2,635), `analysis_picture` 904
-(2,533), `compute_make` 258 (835). Changed: `analysis_export` 521 → 1,139 (1,643 → 3,173 characters: the formats and the
-diagnostic target), `compute_palantir` 1,058 → 1,100 and `compute_dpt` 804 → 846 (the root by name), `compute_price`
-1,021 → 1,068, `analysis_open` 365 → 378, `compute_options` 317 → 322. The list's fixed preamble is 286 tokens and
-`ask_person` 381; the preamble and the tools' own shares add up to the whole list's count exactly, before and after.
-OpenAI counts the new tools 592, 500 and 142 tokens and `analysis_export` 302 → 673. Anthropic counts the tool list
-about twice what OpenAI counts it, and about 2.9 characters make an Anthropic token of it (JSON schemas mostly; the
-estimate of 3.4–3.6 from prose was low).
+**The tool list** (`scripts/measure-tool-tokens.mjs`): Haiku, Sonnet and Opus 5.5 count every request alike (one
+tokenizer). Anthropic counts the tool list
+about twice what OpenAI counts it, and about 2.9 characters make an Anthropic token of it (JSON
+schemas mostly).
 
 **The box plot's picture at Suo in WebKit** (2026-12-12, macOS's `sample` of the content process over the picture,
 1 ms a sample; that run's box plot 347 ms, the thread held 66 ms). Of 225 busy main-thread samples, 59 run the
@@ -400,8 +371,7 @@ already gives the draw and the image separate tasks.
   Firefox (load 6.5 to 7.5) the box 73 and the scatter 55; Chromium none. In Firefox the holds are Plotly's own
   `newPlot` (the scatter 24 to 46 ms, the heatmap's two draws 23 to 57 and 16 to 20) and `toImage` (11 to 28 ms), no
   step of the app's. In WebKit the holds of one picture vary from 15 to 77 ms between runs with nothing of the page
-  changed. The spec is red on these rows. Earlier ({doc}`ledger`), with a sheet a modebar: the bar plot 85 ms and the
-  heatmap 60 in WebKit's first pictures.
+  changed. The spec is red on these rows.
 - **Run again alone** (2026-12-10, load 3.2 to 4.7 at start; 5 runs, every one red): WebKit, two runs, the bar plot 94 and
   101 ms, the box 61 and 58, the density 58 and 44, the dot plot 58 and 57, the gene heatmap 93 and 88, the heatmap 80
   and 75, the histogram 55 and 43, the scatter 74 and 62, the composition bars 109 and 108, with no memory event;
@@ -422,8 +392,6 @@ already gives the draw and the image separate tasks.
   same.
 - The deployed relay shows the card on `analysis_picture` once the owner deploys the regenerated bundle; whether each
   host sends `toolInfo` is not checked against a live host.
-- Under summaries-only, `compute.result`'s diagnostic tables are checked by `by` only, not against groups an agent made
-  by naming cells (older; in the known regressions).
 
 ### Where the code and tests live
 

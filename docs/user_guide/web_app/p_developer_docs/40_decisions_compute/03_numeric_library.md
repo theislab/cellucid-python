@@ -809,12 +809,9 @@ phase's work, measured in Chromium, {ref}`compute-record-engine`):
 | `leiden` | `finish` 11 / 11; `iterate` by the resolutions run at once ({ref}`compute-record-clustering-scores`) |
 | `neighbor-search`, `neighbor-exact` | {ref}`compute-record-neighbors` |
 
-Earlier ({doc}`ledger`), on shared memory as the slowest of the three engines: `sigma` 740,
-`epoch` 120, `iterate` 430.
-
 The latent start's `sums` (a row's values read for whether they are finite, then added) are
 its rate measured at Suo, 5.45 to 6.60 ns a value shared and 5.81 to 6.40 handed over
-(2026-12-10, eight runs; 3.2 and 3.7 before, the products' rate). Its `centre` adds the
+(2026-12-10, eight runs). Its `centre` adds the
 ranges' sums, 875 counts at Suo in 0.15 to 0.9 ms, less than the engine's own part of a run,
 so it has no rate of its own and is priced at the sums'. In the same runs `moments` measured
 2.6 shared and 2.8 handed, `project` 3.5 and 4.5, `solve` 132 and 64 on one worker: each
@@ -885,9 +882,6 @@ result is byte-equal to the explicit induced subgraph's.
 | resolution 0.5 | 0.88259 | 0.88259 |
 | resolution 1 | 0.76846 | 0.76819 |
 | resolution 2 | 0.63642 | 0.62326 |
-
-Earlier ({doc}`ledger`): 0.63719 at resolution 2 when the program was first built (2026-11-15); the
-program as it is now gives 0.63642, the method's own figure ({ref}`compute-record-methods`).
 
 The adjusted Rand index against the planted groups is 0.9775 (Louvain
 0.9760, spectral clustering 0.9922).

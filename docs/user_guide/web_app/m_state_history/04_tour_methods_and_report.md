@@ -66,7 +66,7 @@ For a scripted camera flight of your own, use the camera path
 paste into a message, a notebook or a lab book. For example:
 
 ```text
-# Cellucid 0.9.9 · Pancreatic endocrinogenesis
+# Cellucid 0.9.10 · Pancreatic endocrinogenesis
 # History "History 1", branch "Main": 6 steps
 color_by("cell_type")
 # --- QC ---
@@ -199,7 +199,7 @@ covers the branch shown, up to the step shown, so a step you undid is not told
 as done. (An agent can write it as a `.txt` file: `history_report`, as
 `methods`.) For example:
 
-> Single-cell data were explored interactively in Cellucid (version 0.9.9) [Inecik, K. Cellucid, …]. The dataset “Pancreatic endocrinogenesis” (… cells and … genes; its citation) was opened in full. The following 4 steps were applied, in this order: (1) hid Ductal and Ngn3 low EP of cell_type; (2) kept 500 cells of Beta in cell_type; (3) computed neighbors of X_pca (15 neighbors) on the visible cells: … cells, recall 0.999 [citation]; (4) computed Leiden clusters at resolution 1 from the neighbors of X_pca on the visible cells: leiden, 9 clusters of … cells [citation]. Steps 3–4 were taken by an AI assistant (Claude, claude-sonnet-5-6) at the user's request. The random draws of steps 2–4 used the seed 0. 3 further steps only changed what is shown (the camera, colors, panels, display settings) and are not listed. 2 further steps were undone or set again by a later one and are not listed. The complete history, with every parameter, can be reopened from the accompanying Cellucid session file.
+> Single-cell data were explored interactively in Cellucid (version 0.9.10) [Inecik, K. Cellucid, …]. The dataset “Pancreatic endocrinogenesis” (… cells and … genes; its citation) was opened in full. The following 4 steps were applied, in this order: (1) hid Ductal and Ngn3 low EP of cell_type; (2) kept 500 cells of Beta in cell_type; (3) computed neighbors of X_pca (15 neighbors) on the visible cells: … cells, recall 0.999 [citation]; (4) computed Leiden clusters at resolution 1 from the neighbors of X_pca on the visible cells: leiden, 9 clusters of … cells [citation]. Steps 3–4 were taken by an AI assistant (Claude, claude-sonnet-5-6) at the user's request. The random draws of steps 2–4 used the seed 0. 3 further steps only changed what is shown (the camera, colors, panels, display settings) and are not listed. 2 further steps were undone or set again by a later one and are not listed. The complete history, with every parameter, can be reopened from the accompanying Cellucid session file.
 
 What it holds:
 
@@ -257,7 +257,7 @@ group's steps follow under the group's name on a line of its own, and steps in
 no group under **Before *group*** or **After *group***:
 
 ```text
-Single-cell data were explored interactively in Cellucid (version 0.9.9). The dataset … was opened in full. The 4 steps applied are listed below, in order. The random draws of steps 3–4 used the seed 0. 3 further steps only changed what is shown … The complete history, with every parameter, can be reopened from the accompanying Cellucid session file.
+Single-cell data were explored interactively in Cellucid (version 0.9.10). The dataset … was opened in full. The 4 steps applied are listed below, in order. The random draws of steps 3–4 used the seed 0. 3 further steps only changed what is shown … The complete history, with every parameter, can be reopened from the accompanying Cellucid session file.
 
 Before QC
 The following 1 step was applied: (1) renamed cell_type to cell type.

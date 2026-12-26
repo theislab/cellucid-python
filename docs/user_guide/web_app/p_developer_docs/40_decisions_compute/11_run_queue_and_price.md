@@ -15,7 +15,7 @@
   the peak its price says does (2026-12-10).
 - **Numbers now.** The latest series of `compute-scale.spec` (2026-11-16): neighbors 4.8 to 10.7 s, UMAP 27.0 to
   78.8 s, Leiden 7.4 to 12.7 s by engine and transport. On the restated rates every price of that series was 0.68 to
-  1.30 of the time taken. Earlier series are in {doc}`ledger`.
+  1.30 of the time taken.
 - **Related.** The budgets: {doc}`02_budgets_and_acceptance`. A computing step in the history:
   {doc}`10_actions_and_computed_domain`.
 
@@ -655,7 +655,7 @@ price uses too). Storing keeps its fit through no fixed part
 | 2026-12-07 | A price plans each engine chain the run opens on its own, as the run plans it (`price.js` `runChainsOf`, `chainsPriced`): its chains stop where `chainSplit` stops them, and before a method sized by what it reads that is not the first of its chain (the run plans it without its sizes and sizes it at its turn, `run.js` `requires`); an input an earlier chain made is handed over at the most its maker declares; the run's time is the chains' added, its memory the most of each chain with its fills, its workers the most of any chain | Handed over, every worker holds the whole arena, so a chain of small buffers after one of large ones runs on more workers than the two would together. Batch mixing on Suo (neighbors at 91 made first) was priced as one chain on 1 worker, 1.74 GiB, while the run opened the search on 1 worker and the LISI on 8, 3.32 GiB for its gang and 3.83 GiB counted (Firefox and WebKit, which plan from the memory they assume); its later chain's start was not priced either | One chain priced for a run that opens several |
 | 2026-12-09 | The pool's start is priced from the page's own starts: the latest start's time a worker, kept across visits for the machine; 17.5 ms a worker before any start was measured there (in place of 4.5, 2026-11-20) | The pool starts its workers one a frame: eight took 137 to 142 ms on a page's first start (8 first starts, load 6.7 to 9.8; one at 8.8 took 376 ms) and a gang's 118 to 127, against 36 priced. A page's first computation was priced at 0.52 to 0.60 of its time (Pancreas: density in 2D 199 ms priced 118, neighbors 237 and 123, UMAP 507 and 399); with the start priced, 0.96 to 1.20 (191 and 231, 222 and 214, 495 and 489; load 7.5 to 8.0), a later page's first start priced 127 to 132 ms from the one kept for the machine | A new stated constant alone (right for one display's frame rate); the pool's own start whole, whatever its workers |
 | 2026-12-09 | One rule takes a run's computing plans out of its plans, their feeds renumbered (`computingPlans`) | The ticket's forecast dropped the plans found or reused and kept their feeds' numbers, so a feed named the plan itself or another; two other places renumbered by hand | Each caller renumbering on its own |
-| 2026-12-09 | A method sized by what it reads is sized, and the refusals its sizes decide are made, before its makers run | Condition enrichment refused a sample of two conditions (superseded on 2026-12-22: such a sample is two units, {doc}`20_quality_and_graph_tools`; the rule stands for the designs it still refuses) only after the neighbors it needs were made and kept | Sizing once, at its turn |
+| 2026-12-09 | A method sized by what it reads is sized, and the refusals its sizes decide are made, before its makers run | Condition enrichment refused a design only after the neighbors it needs were made and kept | Sizing once, at its turn |
 | 2026-12-09 | A graph an earlier chain of a run makes is priced as the later chain reads it, from the store, by the reader's own rule | Batch mixing's second chain read the neighbors from the store, 51.8 MB of the reader's that the price did not count: 10.7 MB priced against 63.8 counted (the contract's own data) | A second copy of the reader's arithmetic in the price |
 | 2026-12-09 | A first run of a recipe whose work the data decide is priced "up to" its most, a ceiling never under its time and held to no factor over it; a run of a recipe the page ran is priced at the work that run did, within 2 times | Palantir stops after 1 refinement of 24 at Pancreas and at Suo. First runs (Chromium, shared, alone): Pancreas up to 2,194 ms for 1,303 (1.68 times), Suo up to 73.4 s for 35.1 (2.09, load 6.2). A second run priced at the most again: Pancreas 1,537 ms for 653 (2.35); at the work the first did: Pancreas 923 for 787 (1.17), Suo 17.4 s for 16.4 (1.06, load 8.8) | Every run "up to"; a recipe known by the program and its parameters alone (a run on other cells, with another seed or other waypoints priced at another result's refinements); the stated rate fitted to one dataset to bring the first price under 2 times |
 | 2026-12-09 | Reading some cells holds no more than reading every cell, so the price makes no exception for the reader (`fillPartsMost`, `scopeRowsMostBytes`: 12 bytes a cell for any scope) | A share's rows were gathered, which every cell's are not: the contract's 399 of 400 cells were priced at a peak of 139,848 bytes and all 400 at 135,212 ({ref}`compute-record-mounted`) | The exception kept in the price |
@@ -697,13 +697,8 @@ cleared, then `compute.umap {}` (neighbors first: one run, one chain) and
 `compute.leiden {}` (the graph that run made, read from the store), then
 both again under another option. Each run alone among heavy jobs, under the
 memory guard. A step's time includes reading its inputs and storing its
-result. The spec ran in four series as the code changed that day: the
-first, the second (the notification card and the graph frame cured,
-measured rates kept by worker count), the third (a
-gang's bytes going through the page on handed-over buffers) and the fourth
-(the frame rule judging only a wait, kept copies read with 8 MB in flight).
-Two more Chromium runs followed the restating of the programs' rates. The
-latest series, of 2026-11-16, ran on the code as built, the page opened as
+result. The
+series of 2026-11-16 ran on the code as built, the page opened as
 a deployed site (its bundle, each worker from one file) in a window with a
 file system, as a person's browser has it; its frames are in
 {ref}`compute-record-frames`.
@@ -728,46 +723,13 @@ The first WebKit runs had another job's headless Chromium at 100% of a core
 beside them; they are not measurements of a budget. Chromium's neighbors on handed-over buffers held its budget here,
 at a load of 15.
 
-Earlier series, on the code of their day, are in {doc}`ledger`: Chromium's neighbors on handed-over
-buffers took 8.2 s in the third series, 11.9 and 10.3 s in the fourth (2026-11-15, the page served from
-the sources) and 8.9 s after the rates were restated, against a budget of 8 s; Firefox's UMAP on
-handed-over buffers took 77.6 s in the third series and 68.1 s in the fourth.
-
-**Budget misses, every one seen that day**, each beside the load it ran at:
-
-| Step | Took, budget | Load |
-| --- | --- | --- |
-| Chromium, handed, neighbors | 14.4 s, 8 | 23 → 29 |
-| the same | 8.3 s, 8 | 13 → 28 |
-| the same | 8.5 s, 8 | 32 → 38 |
-| the same | 8.2 s, 8 | 53 → 45 |
-| Chromium, shared, neighbors | 6.1 s, 6 | 8 → 16 |
-| Firefox, shared, neighbors | 8.1 s, 8 | 45 → 31 |
-| Firefox, shared, Leiden | 14.4 s, 13 | 26 → 37 |
-| WebKit, shared, Leiden | 12.4 s, 12 | 25 → 48 |
-| Chromium, handed, neighbors (the fourth series) | 11.9 s, 8 | 33 → 27 |
-| the same | 10.3 s, 8 | 35 → 44 |
-| the same, the code before the frame rule's change | 9.7 s, 8 | 24 → 12 |
-| the same, the code with it | 8.4 s, 8 | 18 → 34 |
-| the same, after the rates were restated | 8.9 s, 8 | 25 → 16 |
-| WebKit, handed, Leiden (latest series, beside another job's browser) | 12.7 s, 12 | 17 → 56 |
-
 Chromium's neighbors step on handed-over buffers is the one budget that
-keeps missing, and it follows the machine's load, not a change of the code:
-run in turn on the code before and with the frame rule's change, it took 7.3
-and 9.7 s before (loads of 10 and 24) and 7.2 and 8.4 s with it (loads of 6
-and 18).
+keeps missing, and it follows the machine's load, not a change of the code.
 
 The chain's budget (the two runs: neighbors, UMAP, Leiden) held in every
 run of the latest series (shared 43.5 / 59.7 / 44.6 s against 75 / 85 / 55,
 handed 66.6 / 97.8 / 81.8 s against 115 / 135 / 85, Chromium / Firefox /
-WebKit, the first WebKit runs). It held in the first series, the latest run
-of each configuration: shared 50.1 / 61.5 / 45.0 s
-against 75 / 85 / 55, handed 64.7 / 105.9 / 76.8 s against 115 / 135 / 85
-(Chromium / Firefox / WebKit, at loads of 7 to 68), and in the earlier runs
-of that series (the slowest: Chromium on handed-over buffers, 91.2 s against
-115). Chromium on handed-over buffers ran neighbors in 6.8 s once, at a
-load of 7 → 10.
+WebKit, the first WebKit runs).
 
 **Peak memory of the browser's processes** (binary gigabytes; bar 3 shared, 5
 handed):
@@ -776,9 +738,6 @@ handed):
 | --- | --- | --- | --- |
 | Shared, latest series | 1.53 | 2.25 | 2.47 (2.74 in the second run) |
 | Handed, latest series | 4.03 | 4.00 | 3.18 (4.71 in the second run) |
-
-The first to the fourth series, on the code of their day ({doc}`ledger`), peaked at 1.68 to 2.69 on shared
-memory and 3.08 to 4.78 on handed-over buffers.
 
 What the memory model counted for a run against what was priced (the same
 in every engine): the UMAP run 0.32 / 0.32 on shared memory and 2.37 / 2.37
@@ -1101,24 +1060,6 @@ Off by more than twice, either way: 37 of 128 prices as stated and 1 as measured
 them. It took 0.19 to 0.83 s, the workers' start in it, and in no page held the thread for a task of 50 ms. On Suo with 14
 workers QC metrics took 28.6 to 42.7 s, first said 15.6 to 32.1 and then 19.1 to 34.4; gene selection 36.0 to 57.0 s, said
 16.9 to 27.5 and then 21.2 to 41.9, the tests' driver in each of its requests.
-
-**What the forms said, before and after** (2026-12-23). One page a row that runs every method once and notes its price
-and its time, on an EPYC 9745 with 6 workers and other work beside it: the PBMC (11,769 cells) in Chromium, Firefox and
-WebKit, handed over and on shared memory, and Garcia (219,731) in the three, handed over; 225 prices. Before: a decoder's
-speed from every chunk, a kept entry at 1.7 bytes, the rates of seurat_v3's fit, the embedding density and the gene scores
-as they were.
-
-| Of 225 prices | before | now |
-| --- | --- | --- |
-| Within 1.25 times what the run took | 112 | 128 |
-| Within 1.5 | 158 | 166 |
-| Within twice | 197 | 197 |
-| The middle price is off by | 1.25 | 1.21 |
-
-QC metrics of the PBMC in Firefox was said at 4.3 and 4.8 times what it took, and is at 0.6 and 0.4: a short run, whose
-first decoder's loading is now left out of its price. PCA of a million cells handed over on 8 GB (2 workers) was said to take
-22 minutes, is said to take 8.6 and takes 4.8. What stays furthest off is doublets on Garcia handed over, said "up to" 3 to
-10 times what it takes: how many entries its genes keep is not known before, and every reading they could need is priced.
 
 **The pace after small runs** (2026-12-23). One page a machine ran quality metrics to a force layout on 300, 1,000 and
 3,000 cells of the PBMC, then on all of it, Lung (He) and Suo, and logged what each phase took beside what it is stated

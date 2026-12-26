@@ -605,8 +605,9 @@ class AnnDataContents:
     """The names and sizes of what one AnnData store holds.
 
     Read from metadata only: no array is read. ``obsm`` maps each key to its
-    width (columns) when it is a 2-D array, and to None otherwise (a table, a
-    1-D array). For a MuData store the root describes the shared cells
+    width (columns) when it is a 2-D array or a data frame the viewer shows as
+    one (:func:`_frame_width`), and to None otherwise (another table, a 1-D
+    array). For a MuData store the root describes the shared cells
     (``obs``, ``obsm``, ``obsp``) and the default modality's features, and
     ``modalities`` describes each modality.
     """
@@ -680,6 +681,17 @@ def _obs_fields(root: Any) -> tuple[int, frozenset[str]]:
     return n_obs, columns - {ORIGINAL_POSITION_COLUMN}
 
 
+def _frame_width(key: str, frame: Any) -> int | None:
+    """The width of the data frame ``obsm[key]`` where the viewer opens on it as on an array: every column is an
+    array of numbers and the key names an embedding (``data_mapping.obsm_entries``: an ``X_umap`` written from an
+    R data frame). None for any other."""
+    from .data_mapping import names_embedding
+
+    columns = [_child(frame, name) for name in _text_list(frame.attrs.get("column-order"))]
+    numeric = all(getattr(getattr(column, "dtype", None), "kind", None) in ("i", "u", "f") for column in columns)
+    return len(columns) if columns and numeric and names_embedding(key) else None
+
+
 def _obsm_widths(node: Any) -> dict[str, int | None]:
     if node is None:
         return {}
@@ -693,6 +705,9 @@ def _obsm_widths(node: Any) -> dict[str, int | None]:
     widths: dict[str, int | None] = {}
     for key in node:
         child = node[key]
+        if _is_group(child) and _text(child.attrs.get("encoding-type")) == "dataframe":
+            widths[key] = _frame_width(key, child)
+            continue
         shape = child.attrs.get("shape") if _is_group(child) else getattr(child, "shape", None)
         widths[key] = int(shape[1]) if shape is not None and len(shape) == 2 else None
     return widths

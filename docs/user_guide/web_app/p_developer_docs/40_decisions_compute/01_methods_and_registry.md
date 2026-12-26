@@ -630,17 +630,7 @@ Node 26.11.1, M1 Pro, 2026-11-15.
 
 - **The agents' tools.** `compute-tools-budget.test.mjs` states what Compute's tools take now, in characters of
   compact JSON, and holds them to it: the ceiling is
-  raised on purpose, in the change that adds a method or an option, by what that change measured. The
-  trail: 11,016 characters for ten tools at wave 0 (10,957 before UMAP's `alpha`), 11,327 with the
-  registry's vocabulary, 18,633 for fourteen after wave 1 ({ref}`compute-record-prepare-ui`), 29,085 for
-  21 after the trajectory, 54,559 for 34 after wave 3, 58,351 for 36 after wave 4
-  ({ref}`compute-record-pictures-cards`), 59,645 with size factors (`compute_normalize_total`, 1,258), 59,772
-  with reference mapping's neighbours left to Automatic, 59,828 for 37 with its list of labelings, 66,776 for 40 before
-  ligand and receptor inference (`compute_liana`, 2,865), 74,150 for 43 with Harmony (`compute_harmony`, 2,065) and
-  cell type prediction (`compute_celltypist`, 2,177), 78,567 for 45 with perturbation strength
-  (`compute_edistance`, 1,972), and 80,999 for 46 with perturbed cells (`compute_mixscape`, 2,432). Copy number added
-  4,116 (`compute_copy_number`: its positions may be a table of the agent's own, which is a third of it); {doc}`ledger`
-  keeps the wave 0 figures tool by tool.
+  raised on purpose, in the change that adds a method or an option, by what that change measured.
 
 - **`alpha` at its default changes no byte.** One SHA-256 before and after
   the option for every example of the layout program and for the reference

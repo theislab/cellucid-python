@@ -963,7 +963,6 @@ three repeats; load 6.8–24.4):
 The movement in the last iteration was 9.40·10⁻⁴ in every repeat. In 3D the method takes
 142.23 s, the median the budget is set from ({ref}`compute-record-budgets`), and 136.6 s
 for a price of 125.7 on 2026-12-09 (load 10.8): its walks make twice the 2D visits.
-Earlier ({doc}`ledger`): 75.6 s in 3D, on the build these 2D runs were made with.
 
 **The density against scipy's exact `gaussian_kde`** (the references, the [0, 1]
 scale; bars: over every cell ρ ≥ 0.9999 and the largest error ≤ 0.01, within a

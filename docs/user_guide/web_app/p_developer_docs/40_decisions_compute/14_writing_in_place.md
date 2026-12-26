@@ -78,8 +78,7 @@ gzip framing names the system zlib was built for (3 on Linux, 19 on macOS): no w
 **Documents.** As zarr-python writes them, member for member and in its order (`storage_transformers: []`, a
 one-byte type's `bytes` codec without a byte order, a group's entry in consolidated metadata with its own empty
 inline consolidated metadata). One difference: a record array's `bytes` codec names its byte order (little-endian);
-zarr-python leaves it out for records (their fields carry theirs) and reads either; the app's reader asks for it
-(see the known-regressions entry on reading anndata's own v3 record arrays). Fill values: NaN and the infinities
+zarr-python leaves it out for records (their fields carry theirs) and reads either, as the app's reader does. Fill values: NaN and the infinities
 by name, a record's zero bytes as base64, fixed-width text `''`. A record field holding an array of values (a NumPy
 subarray) has no v3 data type and is refused with that reason.
 

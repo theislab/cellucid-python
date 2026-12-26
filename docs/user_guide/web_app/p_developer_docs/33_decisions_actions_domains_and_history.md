@@ -4,8 +4,7 @@ This page answers: **"Why is every change of the open dataset one cataloged
 action, why is state captured in domains, and why is the history a tree of
 immutable steps over a pool of values, with soft deletes, declared inputs and
 an autosave that keeps all of a write or none?"** It records the decisions
-with their dates, the measurements that justify them, what was tried and
-taken out, and what is still open. Every field, rule and how-to of the layer
+with their dates, the measurements that justify them, and what is still open. Every field, rule and how-to of the layer
 is in {doc}`29_action_layer_domains_and_history`, and this page does not
 repeat it. Update this page in the same change as the code it describes.
 
@@ -27,9 +26,7 @@ repeat it. Update this page in the same change as the code it describes.
 :::{note}
 Paths are under `cellucid/assets/js/` unless they name another place. A date
 written "by 2026-11-12" is the day the entry was first written into these
-docs, where the day of the decision itself was not recorded. The history
-described here is its second design, of 2026-11-04; test files name it
-(`history-v2-core.test.mjs`).
+docs, where the day of the decision itself was not recorded.
 :::
 
 ---
@@ -37,11 +34,10 @@ described here is its second design, of 2026-11-04; test files name it
 ## In force
 
 One line a rule, as the code has it today, by topic. The dates lead to the rows that made the rule and say why.
-A row that no line leads to is no longer in force.
 
 ### Actions and the catalog
 - An action whose step the methods text lists says a sentence of its own beside its label; a Compute method always declares one. ([2026-12-12](#history-action-step-methods-text-lists))
-- A change to the shape of an action's parameters raises its `version` and keeps one example of the new shape. No parameter changes its meaning under the same version. The versions in force are the ones in the definitions. ([2026-12-20](#history-nothing-kept-earlier-cellucid-step), [2026-11-12](#history-parameter-versions-force-camera-path))
+- A change to the shape of an action's parameters raises its `version` and keeps one example of the new shape. No parameter changes its meaning under the same version. The versions in force are the ones in the definitions. ([2026-12-20](#history-nothing-kept-earlier-cellucid-step))
 - A step recorded with another version of its action is shown and flagged, never applied again. There are no upgraders. ([2026-12-20](#history-nothing-kept-earlier-cellucid-step), [2026-11-21](#history-step-file-recorded-action-catalogue))
 - A parameter refused for its form is told that form in words. An optional parameter sent as null, "null" or {} is told to be left out. ([2026-11-12](#history-parameter-refused-form-says-words))
 - A parameter's description does not repeat what the schema already says. ([2026-11-12](#history-parameter-description-left-schema-const))
@@ -126,7 +122,7 @@ A row that no line leads to is no longer in force.
 - A replay pairs the arrays a step made there with those it makes here, output by output, only while it runs. ([2026-11-15](#history-array-pairs-replay-live-mapping), [2026-11-15](#history-action-names-arrays-made-outcome))
 - A string parameter that names a stored array says so in its schema (`x-array`); no list of such actions is kept. ([2026-11-15](#history-string-parameter-names-stored-array), [2026-11-15](#history-step-parameters-name-array-domain))
 - Groups a step names without their field are of the field the step says they were, wherever it is applied again. ([2026-12-23](#history-groups-of-their-field))
-- The saved copy's plan removes an element an earlier save wrote and this state no longer holds. The packages accept `remove` and plan it only for a grouping whose column changes. ([2026-12-04](#history-history-model-apply-row-gains), [2026-12-06](#history-apply-row-remove-planned-writer))
+- The saved copy's plan removes an element an earlier save wrote and this state no longer holds. The packages accept `remove` and plan it only for a grouping whose column changes. ([2026-12-06](#history-apply-row-remove-planned-writer))
 - The rules of an apply plan are written once, in the packages' session documentation, and the golden history holds all three languages to them. ([2026-11-12](#history-golden-history-apply-plans-rules))
 
 ### Out of date and verified
@@ -300,11 +296,11 @@ history. The design was written and decided on 2026-11-04.
 | [2026-11-04]{#history-steps-immutable-records-branches-histories} | Steps are immutable records; branches, histories and bookmarks are labels with identity; undo never destroys (selecting a parent shows it, acting from there branches) | Deleting a branch then removes only the steps no other branch needs, and those stay recoverable | Rewriting a step in place |
 | [2026-11-04]{#history-notes-bookmarks-groups-metadata-outside} | Notes, bookmarks and groups are metadata outside a step's identity, and editing them is journaled | Annotating a shared workflow never changes a value hash or invalidates a replay | Notes inside what a step hashes |
 | [2026-11-04]{#history-loading-session-file-adds-histories} | Loading a session file adds its histories beside the person's own: a history whose id is taken gets another, a name taken is suffixed "(shared)" | Loading a colleague's workflow must never hide your own work | A load that replaces every history |
-| [2026-11-04]{#history-save-anndata-state-writes-zarr} (owner) | "Save AnnData with this state" writes a `.zarr.zip` only (superseded in part on 2026-12-04: a save can also write into the folder the dataset was opened from, [its row](#history-writing-folder-dataset-opened-permission)) | Zarr is in the Cellucid-ready specification and a Zarr ZIP writer is small; an `.h5ad` would need an HDF5 writer in the browser, a large new module. Python and R convert in one line | An `.h5ad` written by the browser |
+| [2026-11-04]{#history-save-anndata-state-writes-zarr} (owner) | "Save AnnData with this state" writes a `.zarr.zip`, or into the folder the dataset was opened from ([its row](#history-writing-folder-dataset-opened-permission)) | Zarr is in the Cellucid-ready specification and a Zarr ZIP writer is small; an `.h5ad` would need an HDF5 writer in the browser, a large new module. Python and R convert in one line | An `.h5ad` written by the browser |
 | [2026-11-04]{#history-apply-these-steps-here-scope} (owner) | "Apply these steps here" is in scope (`history.branch.apply`): a branch's own steps replayed by name on top of the step shown, as a new branch | It is the natural way to try one branch's labels on top of another and costs little on top of replay. No values are merged; a step that does not apply is a flagged step | A three-way merge |
 | [2026-11-04]{#history-recording-switch-paused-changes-apply} (owner) | A recording switch: while paused, changes apply and make no step, and resuming keeps what differs as one squashed step | A person can work freely without a step for every change, and what was done meanwhile is still handled correctly | Dropping what was done while paused |
 | [2026-11-04]{#history-consecutive-steps-grouped-squashed-step} (owner) | Consecutive steps can be grouped, and squashed into one step | A long run reads as one node; the paused period is shown the same way | — |
-| [2026-11-21]{#history-squash-cut-group-refused-sentence} | A squash that would cut a group is refused with the squash's own sentence (`HISTORY_SENTENCES.cutsGroup`: "That would cut the group X; squash inside it, or all of its steps.", code `cuts-group` (superseded on 2026-12-21: `steps-cut-group`, [the row on codes](38_decisions_testing_and_hosted_runners/01_contract_suite.md#testing-test-tells-refusal-another-code)); `branches.js` `squashableRun`) | It refused with `inGroup`, the sentence of `history.group.create` ("extend it, or ungroup it first", code `in-group`), which advised what a squash cannot do; the member contract found the squash's sentence uncalled | One refusal sentence for two actions |
+| [2026-11-21]{#history-squash-cut-group-refused-sentence} | A squash that would cut a group is refused with the squash's own sentence (`HISTORY_SENTENCES.cutsGroup`: "That would cut the group X; squash inside it, or all of its steps.", code `steps-cut-group` ([the row on codes](38_decisions_testing_and_hosted_runners/01_contract_suite.md#testing-test-tells-refusal-another-code)); `branches.js` `squashableRun`) | It refused with `inGroup`, the sentence of `history.group.create` ("extend it, or ungroup it first", code `in-group`), which advised what a squash cannot do; the member contract found the squash's sentence uncalled | One refusal sentence for two actions |
 | [2026-11-04]{#history-state-shared-without-history-values} (owner) | A state can be shared without its history (the state only), and a history without its values (the steps only, a replay plan) | Sharing is chosen, not total | A share that always carries every history |
 | [2026-12-21]{#history-app-agent-draws-box-fractions} (owner) | The in-app agent draws a Box as fractions of a picture it took of a view (`highlight.box`); the action is recorded as `highlight.cells` with tool `box` (`recordedAs`), resolved against the picture's frame by the Box tool's own hit test | No read gives an embedding's coordinates, and the picture is what the agent sees; the step is the person's, so it replays without the picture, and the box holds what the picture showed however the camera moved since | A box in the embedding's own coordinates replayed as a query (`highlight.range`-like) with a read of each embedding's extent; a chain of required actions (`requires`), whose outer step would record nothing and say so |
 | [2026-12-21]{#history-panels-windows-theme-not-recorded} (owner) | Panels, windows and the theme are not recorded by default (History settings › Panels and theme, `recordLayout`, off); a section's step names it as its header does ("Opened Compare views"), shortened (`data-step-label`) only where the header does not fit one line of the history's narrowest row | A first-time user's Ctrl+Z reopened panels before it reached the highlight it was pressed for; a session and every step still keep the layout | Panel toggles recorded as steps that undo skips |
@@ -316,11 +312,9 @@ history. The design was written and decided on 2026-11-04.
 | [2026-11-04]{#history-no-picture-step-stored-not} (owner) | No picture of a step is stored: not in the history, the autosave or a file. A picture is drawn from the live view when asked for (the printable report, `view.picture`) | Stored step pictures would bloat the history | A `picture` field on a step; a picture chunk in a session file |
 | [2026-12-08]{#history-figure-agent-conversation-travels-shared} | A figure of an agent's conversation travels in a shared session file as a `figure` chunk (a JPEG beside the conversation that shows it), held in memory once received; a step still has no picture, and nothing a person keeps in this browser holds one | A shared chat should show the recipient what the author saw; the chat keeps a figure as its recipe, so the picture is carried only where it leaves the page | Storing the pictures with the conversation; a picture field on a step |
 | [2026-11-04]{#history-staleness-derived-input-hashes-step} | Staleness is derived from the input hashes a step records, never stored, and values and results use one digest (SHA-256) | Analysis results had flagged themselves stale with a second digest, and nothing in the timeline said which step made a result stale. The same declarations make deleting a step apply again only the steps that depend on it | A stored stale flag; a second hashing path |
-| [2026-11-04]{#history-step-records-version-action-parameters} | A step records the version of its action's parameters, and upgraders bring earlier parameters forward (superseded on 2026-12-20: no upgraders, a step of another version is shown and never replayed, [its row](#history-nothing-kept-earlier-cellucid-step)) | A history recorded with older parameters keeps replaying | A file that stops replaying when an action's parameters change |
-| [2026-12-21]{#history-raise-browser-database-version-keeps} (owner) | A raise of a browser database's version keeps its records: the upgrade makes the stores missing and deletes only those no code names (`utils/indexed-db-database.js`); a saved state an earlier Cellucid kept is listed; one of this version's `SAVED_STATE_SCHEMA` opens, its steps of changed actions shown, not replayed, and one of another is named as another version's and does not open. A record's layout is told by the record (`schema`, the app's stamp); a store whose records change layout takes a new name. Supersedes the emptying, in [the row of 2026-12-20](#history-nothing-kept-earlier-cellucid-step), of an earlier history version's storage | A deploy that added one store (`held`, 2 to 3) deleted every visitor's saved states without a word; every record it deleted was one that deploy could open | Emptying the database on a version raise; a notice of saved states removed; migration code |
+| [2026-12-21]{#history-raise-browser-database-version-keeps} (owner) | A raise of a browser database's version keeps its records: the upgrade makes the stores missing and deletes only those no code names (`utils/indexed-db-database.js`); a saved state an earlier Cellucid kept is listed; one of this version's `SAVED_STATE_SCHEMA` opens, its steps of changed actions shown, not replayed, and one of another is named as another version's and does not open. A record's layout is told by the record (`schema`, the app's stamp); a store whose records change layout takes a new name. | A deploy that added one store (`held`, 2 to 3) deleted every visitor's saved states without a word; every record it deleted was one that deploy could open | Emptying the database on a version raise; a notice of saved states removed; migration code |
 | [2026-12-21]{#history-word-independent-line-work-dataset} (owner) | One word for one independent line of work on a dataset, **history**, wherever it is read or written: the interface, the agents' tools (`history_start`, `history_use`), the packages (`session.histories`, `cellucid_histories()`) and every stored name (`histories`, `activeHistory`, a record's `history`). The names a file and a record hold changed with it, so the session format is 5, the history model 6, a saved state's `SAVED_STATE_SCHEMA` 3 (in the store `histories`, database version 4) and the library file's format 2. A session file, a library file or a saved state under the earlier names is said to be made by another version of Cellucid and does not open | The panel is **History** and its list held "trackers": two words for one thing in every menu, tool answer and file, and a person looking for their histories did not find the word | The new word in the interface over the earlier stored names (whoever reads a file, a tool's answer or the code meets both); reading both names; bringing earlier files forward |
-| [2026-12-20]{#history-nothing-kept-earlier-cellucid-step} (owner) | Nothing is kept for an earlier Cellucid: a step recorded with another version of its action is shown and flagged, never applied again (`stepOfAnotherVersion`, `app/actions/catalog.js`); the upgraders and the examples of earlier versions are gone, and a browser's storage of an earlier history version (0.9.7's) is emptied on its first open (`utils/indexed-db-database.js`) (superseded on 2026-12-21: it is kept, [its row](#history-raise-browser-database-version-keeps)). The upgraders' earlier decisions ([the first](#history-step-records-version-action-parameters); the examples of every version and the reason of the versions in force, under The catalog, the dispatcher and recording; `analysis.open`'s versions in {doc}`40_decisions_compute/10_actions_and_computed_domain`) are superseded | The owner's word: there are no users of an earlier Cellucid to carry, and an upgrader is code kept only for files of a format nothing writes | Upgraders; examples of earlier parameter versions; a step replayed with parameters of another version |
-| [2026-11-04]{#history-session-format-4-changed-place} | Session format 4 was changed in place for this design: no format 5 and no migration (superseded on 2026-12-21: the session format is 5, [its row](#history-word-independent-line-work-dataset)) | Format 4 had not shipped in a release (its first is 0.9.7, of 2026-11-07) | Two readers for one format number |
+| [2026-12-20]{#history-nothing-kept-earlier-cellucid-step} (owner) | Nothing is kept for an earlier Cellucid: a step recorded with another version of its action is shown and flagged, never applied again (`stepOfAnotherVersion`, `app/actions/catalog.js`) | The owner's word: there are no users of an earlier Cellucid to carry, and an upgrader is code kept only for files of a format nothing writes | Upgraders; examples of earlier parameter versions; a step replayed with parameters of another version |
 | [2026-11-04]{#history-value-hash-rule-stays-big} | The value hash rule stays as it is; a big sub-value two values share is stored once on the storage side only (`$part`) | Hashing a result once by its identity would change the rule the session file, the autosave and the Python and R readers verify | A hash that depends on how a value is stored |
 | [2026-11-04]{#history-budgets-measured-regressions-never-caps} | Budgets are measured regressions, never caps: nothing limits a history's size | The stress suite measures what a history of a size costs; a number is there to be compared with the next run, not to refuse a person's work. The browser half of the suite prints its figures and asserts none; the Node half asserts what the suite returns (a few hundred steps in `npm test`), never a timing (`tests/history-stress-harness.test.mjs`) | A cap on steps, branches or bytes |
 
@@ -341,8 +335,6 @@ history. The design was written and decided on 2026-11-04.
 | [by 2026-11-12]{#history-share-cells-written-rule-web} | A share of the cells is written by one rule in the web app (`formatShare`, `utils/format-units.js`) and in the history words of Python and R: whole from 10%, never 100% short of every cell, two significant figures below | Python and R said "6%" for 5.5% where the web app said "5.5%", and below 1% the web app's own two copies differed | A rounding rule of its own in each implementation |
 | [by 2026-11-12]{#history-annotation-publish-commit-call} | `annotation.publish` is one commit per call | Eight votes of one agent turn were eight commits of the person's file and eight questions to the person | One commit per vote |
 | [by 2026-11-12]{#history-parameter-refused-form-says-words} | A parameter refused for its form says the form in words (`PATTERN_WORDS`, `app/actions/schema.js`); an optional parameter sent as null, "null" or {} (for "no value") is refused with how to fix it; an object value is written out; a field given as a name where `{source, key}` is asked, and the reverse, is told how to give it | "Does not have the expected form" left a person and an agent to guess what a keyframe label, a view name or a color must look like. Agents sent camera "null" (Haiku 5.5), camera {} (Opus 5.5), a guessed eye with yaw and pitch 0 and a field object, and the refusals said "[object Object]" (seen live, 2026-11-11); models sent the one form of a field for the other | A refusal that names no form |
-| [2026-11-04]{#history-examples-version-parameters-action-steps} (owner) | Examples of every version of the parameters of every action whose steps are recorded are kept (`tests/fixtures/action-versions/<type>@<version>.json`, made by `scripts/generate-action-versions.mjs`) (superseded on 2026-12-20: one file per action, of its version's shape, under The design of the history) | A history recorded with older parameters keeps replaying | A version with no example to replay |
-| [by 2026-11-12]{#history-parameter-versions-force-camera-path} | The parameter versions in force: `camera-path.keyframe.add` and `camera-path.playback.set` v2 add `captions`; `field.create-from-pages` v2 adds `rest`; `highlight.page.delete` v2 and `highlight.category` v2 take several pages and several categories; `expression.transform.set` v2 spells `normalize` in US English like every catalog name; `figure-export.set` v2 (2026-11-11) never has a null `svg_strategy` and its `frame` takes "cells", v3 (2026-11-11) makes the figure physical (width in millimetres, no height, font sizes in points); the options of `analysis.differential.set`, `analysis.composition.set` and `analysis.signature.set` v2 (2026-11-11) add Pair samples across groups, conditions, Group by, Groups to score and Cells (superseded in part on 2026-12-20: the versions in force are those of `tests/fixtures/action-versions/`, [its row](#history-nothing-kept-earlier-cellucid-step)) | Each older step keeps replaying through its upgrader (the row above; superseded on 2026-12-20: an older step is shown, never replayed, under The design of the history) | Changing what a parameter means under the same version |
 | [by 2026-11-12]{#history-highlight-delete-takes-several-category} | `highlight.page.delete` takes several pages at once and `highlight.category` several categories | Clearing the pages an agent had made took 56 calls; naming several categories is one act, one step and one undo for a page of ten donors. A v1 step named a category by its raw value (a number or a boolean, which the legend sent and a boolean or numeric field refused) | One call per page or category |
 | [by 2026-11-12]{#history-field-create-takes-rest-cells} | `field.create-from-pages` takes `rest`: the cells on no page keep their category of a categorical field | Splitting one label is then a page per new label and one call. An agent had made 45 temporary pages, a field of 48 pages, then deleted 56 pages: 101 calls, $3 | A page for every label of the field |
 | [by 2026-11-12]{#history-failure-control-dispatch-about-open} | A failure of a control's dispatch is about what was open when the control was used, so the next opening withdraws it (`app/actions/control-dispatch.js`) | A field's failure stayed through three datasets opened after it | A failure shown for a dataset that is gone |
@@ -350,7 +342,7 @@ history. The design was written and decided on 2026-11-04.
 | [by 2026-11-12]{#history-parameter-description-left-schema-const} | A parameter's description is left to the schema's `const` where it says it | A description repeated the field's own in every tool, about 230 tokens a call | A restated constant |
 | [2026-12-06]{#history-answer-action-implementation-awaits-person} | Every answer an action's implementation awaits of the person that no confirmer asks goes through `ctx.waitOnPerson(answer)`, which counts the dispatch as waiting for the person (as the confirmer's question does, through the one count of both, `waitingOnPerson`) and the page as waiting on the person (`utils/person-wait.js`) | "Save AnnData with this state…" awaited its Save dialog's two questions (where, and what a save into the folder does), the browser's save dialog and its leave to write outside the dispatcher's account of the person's waits, so the action counted as busy for as long as the dialog stood open: `actions.idle()` and the history's `idle()` never resolved, the State panel's step revealer and any host or test waiting for the page to settle waited with it (the control walk stood 120 s on the menu item, every run) | A hook of the save's own; counting every page-wide wait on the person against every dispatch (an unrelated busy dispatch would then pass `idle`) |
 | [2026-12-12]{#history-step-keeps-two-texts-label} | Every step keeps two texts. Its **label** (`Step.label`, the catalog's `describe`) is its history row: one line of the narrowest row ("Leiden at 0.5", "Min %: 10", "Hid T cells"; {doc}`35_decisions_interface`). Its **sentence** (`Step.sentence`, the catalog's `sentence`, else its label) is what the methods text, the printed report, the step's details ("In full"), its accessible name and the history search say of it: what was done, on which cells and fields, with which inputs and results. The history adds to the sentence alone what it knows beyond the action (`history/model.js` `stepSentence`): the views it changed of several ("in View 2 "Early""), also kept as the step's `views`, and the action that required it (", for Compute Leiden"). The data guard says both again from the withheld outcome for an agent under "names and summaries only" (`stepAsSent`) | The compact labels were the only text a step had, so the methods paragraph, written from them in the web app, Python and R, lost what a paper quotes: the cells a computation ran on, the values it read, its numbers, the field a category belonged to. One string cannot be both a 20-character row and a methods sentence; two texts, each made once by the action from its parameters and outcome, keep both. The golden histories' methods paragraphs (10 branches, 1,067 to 14,777 characters each) are byte-identical to those written before the compact labels | One string for both; a second `describe` with no recorded field (Python and R could not say it); composing ", for …" and " in View 2" into the label (rows two lines) |
-| [2026-12-12]{#history-action-step-methods-text-lists} | An action whose step the methods text lists (one that touches a domain of `METHOD_DOMAINS`, `actions/domains.js`, the one home of that list; the history model carries it as `x-methodDomains`, and Python's `METHOD_DOMAINS` and R's `.history_method_domains` are generated from it) says its sentence; `tests/action-catalog-contract.test.mjs` fails for one that does not. A Compute method declares `sentence` beside `describe` (`define-method.js` refuses a method without it). The history model is version 5 (superseded on 2026-12-21: 6, [its row](#history-word-independent-line-work-dataset)): `Step.sentence` is set exactly for an action (its label when the action says none), `Step.views` empty but for an action; the three validators (web, Python, R) hold it | The rule is written once, in the catalog's `sentence` doc, and the list of method domains had a copy in each language | Requiring `sentence` at `defineAction` (a load error): 208 test-only actions in 57 test files would each have needed a sentence that says nothing more than its label; `sentenceOf` gives any other action its label |
+| [2026-12-12]{#history-action-step-methods-text-lists} | An action whose step the methods text lists (one that touches a domain of `METHOD_DOMAINS`, `actions/domains.js`, the one home of that list; the history model carries it as `x-methodDomains`, and Python's `METHOD_DOMAINS` and R's `.history_method_domains` are generated from it) says its sentence; `tests/action-catalog-contract.test.mjs` fails for one that does not. A Compute method declares `sentence` beside `describe` (`define-method.js` refuses a method without it). In the history model `Step.sentence` is set exactly for an action (its label when the action says none), `Step.views` empty but for an action; the three validators (web, Python, R) hold it | The rule is written once, in the catalog's `sentence` doc, and the list of method domains had a copy in each language | Requiring `sentence` at `defineAction` (a load error): 208 test-only actions in 57 test files would each have needed a sentence that says nothing more than its label; `sentenceOf` gives any other action its label |
 | [2026-12-12]{#history-labels-hold-no-cell-number} | With labels that hold no per-cell number, the data guard's walk of the history (`tests/agent-data-guard.test.mjs`) asserts that no step's label holds a withheld number at all, that no read, text, report, replay or name says one under the switch, and that a step's sentence holds it with the switch off | A run's medians and the median target were in the labels; they are in the step's sentence, outcome and details now | Keeping the walk's "sees it with the switch off" check on reads that answer with labels only |
 
 ### Persistence
@@ -451,7 +443,7 @@ here is held with toy actions (`tests/action-prepare-contract.test.mjs`).
 | [2026-11-15]{#history-action-needs-first-actions-dispatched} | What an action needs first is other actions, each dispatched and recorded as its own step, not work folded into its own | Each is a valid result that the next run reuses and that undo takes back alone; when a later one fails, the earlier ones stay. One go-ahead covers the run: its estimate prices all of it, so an agent's person sees one card | A chain that leaves nothing behind when its last link fails; a card per link |
 | [2026-11-15]{#history-required-action-history-undo-only} | A required action must be one the history can undo (it records a step and names no `confirm`), and only the dispatcher can mark a dispatch as required | The outer go-ahead would otherwise cover a file written or a publication. The mark is passed beside the meta, never read from it, so no caller skips the question by writing `chain` | A requirement that cannot be taken back; a caller-supplied chain |
 | [2026-11-15]{#history-step-applied-again-place-require} | A step applied again in place (a deleted step's dependant) that would now require another action is kept, flagged | It is written into its own record; a step before it has no place in the walk, and one made silently would belong to no step | A re-apply that adds steps while it walks the tree |
-| [2026-11-15]{#history-chain-steps-group-only-consecutive} | A chain's steps are one group only when they are consecutive on one branch and the person's; the group is made with the chain's second step and named by the action that required them. Every required step says what it was for in its label (superseded on 2026-12-12: in its sentence, [its row](#history-action-step-methods-text-lists)) | A group is consecutive steps of one branch and holds whole turns, so "always one group" cannot hold: the person may act in between, and an agent's turn and a replay are shown as groups already. The label carries the meaning where no group can | Groups that cut a turn or span branches |
+| [2026-11-15]{#history-chain-steps-group-only-consecutive} | A chain's steps are one group only when they are consecutive on one branch and the person's; the group is made with the chain's second step and named by the action that required them. Every required step says what it was for in its sentence ([its row](#history-action-step-methods-text-lists)) | A group is consecutive steps of one branch and holds whole turns, so "always one group" cannot hold: the person may act in between, and an agent's turn and a replay are shown as groups already. The label carries the meaning where no group can | Groups that cut a turn or span branches |
 | [2026-11-15]{#history-settle-called-whole-pass-restore} | `settle()` is called after the whole pass of a restore, in domain order, and after a failed pass too | An owner that drops what its new value does not name as it is restored would let go of something a domain restored later still names (a key the data mapping or a view points at). After a failure the caller's restore of what was shown passes over a domain that already shows it, so the failed pass must settle what it touched | An owner that settles itself inside `restore` |
 | [2026-11-15]{#history-array-pairs-replay-live-mapping} | The array pairs of a replay (`{slot, from, to}`) live in the mapping the replay applies while it runs, never in the mapping a history keeps or a person gives | A pair holds only from the step that made the array: before it the recorded name is the file's own column. A kept list would be applied from the first step by the next replay. Weighed against `arrays` in the model's `Mapping` record: it would change the session's model in three repositories for a list no reader needs | A stored pair applied to steps it does not hold for |
 | [2026-11-15]{#history-action-names-arrays-made-outcome} | An action names the arrays it made in its outcome (`arrays: [{slot, key}]`, kept on the step); a replay pairs the two lists output by output | Only the action knows the keys it decided, and the source's keys cannot be worked out from its parameters (a suffix depends on what its file stored). Lists that do not line up pair nothing | Guessing keys from parameters |
@@ -495,7 +487,7 @@ random operations of the history's property test, and fixed with it
 | [2026-11-11]{#history-state-domain-record-read-through} | A state domain's record is read through one declaration of required, optional and added keys; a key that is no longer written is not read (no dropped keys) (`state/domains/records.js`, `record-keys.js`) | A reader that demanded the exact key set of today refused every sample's starting view and every older session the moment a key was added ("Camera Path state must contain exactly autoplay, captions, ..." on every opening) | An exact key set |
 | [2026-11-06]{#history-sizes-remembered-analysis-moved-domain} | The sizes remembered per analysis moved from the `analysis` domain to the `layout` domain: what an analysis window shows is the analysis domain's; where it stands, its size, whether it is folded and the sizes a person gave each analysis's windows and expanded views are `layout.analysis`. A saved state of before that holds the sizes in the old place is no longer read: the state domains read no dropped `sizes` key of analysis state (there are no users yet, so no read-time compatibility) | History settings > "Panels, windows and theme" then covers them as every other panel's geometry | Two homes for a window's geometry |
 | [2026-11-03]{#history-theme-belongs-history-chrome-not} | The theme belongs to the history (layout, panels, docking and theme are steps where History settings record them, off by default since 2026-12-21); page chrome (the phone sheet, the sidebar's scroll and focus, which panel is in front) does not | — | A step for page chrome |
-| [2026-11-04]{#history-active-selection-tool-chrome-kept} | The active selection tool (the highlight toolbelt: Annotation based, KNN drag, Proximity drag, Lasso, the names superseded on 2026-12-21: Same category, Neighbors, Within radius, Lasso and, new, Box, `words/selection-tool-names.js`; the pressed button of a `data-state-serializer-pressed-group`) is page chrome: kept in a session, a saved state and the autosave beside the history, written at a save and the autosave (`capturePageChrome`) and put back after the head is shown (`applyPageChrome`), never a step, never moved by undo or a jump, and held by no domain | A session saved in Lasso and reopened in Annotation would make the next drag do what the person did not ask for | A selection tool in the history |
+| [2026-11-04]{#history-active-selection-tool-chrome-kept} | The active selection tool (the highlight toolbelt: Same category, Neighbors, Within radius, Lasso and Box, `words/selection-tool-names.js`; the pressed button of a `data-state-serializer-pressed-group`) is page chrome: kept in a session, a saved state and the autosave beside the history, written at a save and the autosave (`capturePageChrome`) and put back after the head is shown (`applyPageChrome`), never a step, never moved by undo or a jump, and held by no domain | A session saved in Lasso and reopened in Annotation would make the next drag do what the person did not ask for | A selection tool in the history |
 | [by 2026-11-12]{#history-saved-record-controls-read-control} | A saved record of controls is read one control at a time: a value one version of Cellucid cannot read keeps the control as shown and is said, and never fails the others (`readSavedControls`, `state-serializer/ui-controls.js`) | A session's every setting used to fail on one | A whole record that fails on one control |
 | [by 2026-11-12]{#history-control-choices-follow-embedding-checked} | A control whose choices follow the embedding (the vector-field select) is checked and applied only after the embeddings and the active view are back, and its choice is applied before the switch that shows it | Checked earlier, a session saved on one embedding was refused on a page showing another; switched on first, the overlay showed the choice the page had and the restored one had to supersede it | A control restored before what its choices follow |
 | [by 2026-11-12]{#history-hp-antialias-device-preference-never} | `#hp-antialias` is a device preference, never a session control | A session that carried it was the last writer of it, and a sample's published view turned antialiasing back on after the person turned it off | A device preference in a session |
@@ -556,176 +548,101 @@ random operations of the history's property test, and fixed with it
 | [2026-11-13]{#history-analysis-layout-domains-capture-without} | The `analysis` and `layout` domains capture without waiting for the analysis code: before it arrives they are the analyses with nothing opened (`docked: null`, `sizes: null`), the value the code gives on arrival, and the docked panel makes no mode until one is opened or used (`comparison-module.js`); only a restore that shows analyses waits for the code (`startup-analysis-code-later.spec.mjs`) | The history's start (`startHistory`) awaited the analysis capture, which awaited the code, so with the code held back startup stayed at `positions` and actions waited at the history's gate: about 5 s past `positions` in every engine with the code held 6 s. The panel made Quick at creation, so its arrival changed `analysis` and would have been kept as a change outside the history | A start or a step that waits for code the viewer does not need |
 | [2026-12-10]{#history-history-anndata-save-takes-overwrite} | `history.anndata.save` takes `overwrite`: left out, true for a person's own Save and false for an agent or a script; and a category is named by its label's text (`categoryLabelText`, `x-categoryLabels` in the history model's schema) | What is shown is what a person saves, and a copy never touches the dataset's own file; an agent's default is the packages' apply's. The viewer shows and a session records a label's text, so a rename of an integer category applies. {ref}`compute-record-trajectory-structures` has both rules with the apply plan's | One default for every caller; categories told apart by type and text |
 | [2026-12-04]{#history-writing-folder-dataset-opened-permission} | Writing into the folder the dataset was opened from is a permission kind of its own, `writes-dataset`, asked by the implementation (`ctx.confirmDatasetWrite`) once `history.anndata.save` knows it writes into the folder; the action keeps `confirm: 'writes-file'` with `confirmAt: 'handler'` | Allowing files to be written must never allow the person's data to be written into, and an action has one `confirm` (the catalog requires each `ACTION_CONFIRMS` kind to be an action's) | `writes-dataset` in `ACTION_CONFIRMS` with a second confirm key or a list-valued `confirm` (the catalog JSON every package reads would change) |
-| [2026-12-04]{#history-history-model-apply-row-gains} | The history model's apply row gains the status `remove`: an element an earlier save into the folder wrote, of a result no longer held on the path saved | A save into the folder replaces or removes only what an earlier save wrote (the owner's rule); the packages never plan `remove` (superseded on 2026-12-06: they do, the row below), their validators accept it | Leaving such elements in the folder (a result Undone would still be read back) |
 | [2026-12-06]{#history-apply-row-remove-planned-writer} | The apply row's `remove` is planned by every writer (the browser's copy and save into the folder, Python, R) for an element by a grouping the object holds from an earlier apply whose grouping column the apply changes ({doc}`40_decisions_compute/13_results_travel`, the `follows` rule) | Kept, such an element contradicts the column it names: scanpy's dot plot refuses a dendrogram of 11 groups on a column of 13 | `not-applied` while the element stays on the object |
 | [2026-12-04]{#history-opening-row-compute-records-no} | Opening a row of Compute (a family's form, the Computed list) records no input (`analysis.open` `reading`: none for a row that is not an analysis; since 2026-12-23 none for any row opened in the panel, under What becomes a step) | It computes nothing, yet its steps recorded the open cells, the mapping, the expression values, the fields, the pages and the coloring: after the embeddings walk on Pancreas both "Opened Neighbors and embeddings" steps were out of date | Every row of the panel taking the inputs an analysis's opening takes |
 | [2026-12-04]{#history-action-estimate-name-actions-run} | An action's estimate may name the actions its run requires (`requires`), and the dispatcher adds their owners' estimates | Gene signature's `analysis.run` scores each set with `compute.score-genes` under the run's go-ahead; asked with its own estimate only, an agent's run went ahead with no price of the scores shown first | The dispatcher calling `requires` to price (Compute's `requires` stage opens the run) |
 
 ## Measurements that justify it
 
-These are the figures of the history stress suite, one table for each question
-it answered: its conditions, the first design against the second, what a step
-costs by history size and by kind, the bytes a step adds and where they go,
-what broke first, a real page, the timeline against the graph, the Python and
-R readers, persistence, and the fix pass. `cellucid/tests/stress/RESULTS.md`
-says how to run the suite and holds no figures, and `npm run stress:history`
-measures it again: add the new figures here, beside the ones they are compared
-with, in the same change.
+These are the figures of the history stress suite: its conditions, what the
+history costs by its size, the bytes a step adds by its kind, a real page, the
+State panel's graph, and the Python and R readers.
+`cellucid/tests/stress/RESULTS.md` says how to run the suite and holds no
+figures, and `npm run stress:history` measures it again: put the new figures
+here, in place of the ones they replace, in the same change.
 
 ### Conditions of every run
 
 - Machine: Apple M1 Pro (10 cores), 16 GB, macOS 26.7.1, Node v26.11.1. The browser is Chromium of Playwright 1.62.0, launched on the machine's GPU (Metal through ANGLE; renderer string `ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro)`); frames run at 120 Hz, so 8.3 ms is a full-rate frame. Each heavy run ran alone among heavy jobs, other light work on the machine at the same time; timings within about 20% are noise. Node runs used `--expose-gc` and read memory after a forced collection; each mixed run was one process with `--max-old-space-size=7168` and a memory guard of 7 GiB that neither run reached
 - The suite's page is synthetic: every one of the state domains has a value of the shape its owner captures, on a dataset of 1,000,000 cells and 20,000 genes; analysis results are made by the analysis code's own encoder from results of real shape (differential expression 20,000 gene rows; markers 20,000 genes x 12 groups x 8 statistics; correlation 2 pages x 50,000 cells). A real owner's own capture and restore work is not in the figures (`recorder` below means the history and the pool alone)
 - The mix, per 1,000 actions: camera 250, brush of 1,000 cells 50, setting 150, color by field 70, color by gene 40, color map 20, category filter 70, range filter 40, label edit 50, user field with 1,000,000 codes 1, brush of 100,000 cells 5, brush of 500,000 scattered cells 0.5, brush of about 1,000,000 cells (all but 1,000) 0.5, highlight group toggled 20, cells hidden (10,000) 5, all cells shown 3, panel moved 50, section opened 50, analysis panel switched 10, differential expression 1, marker genes 0.5, correlation 1. Past 30 highlight groups the oldest is removed; a branch is made every N/101 steps by undoing 1 to 20 steps and acting; nine side histories get 1% of the steps each; about 30% of camera steps coalesce into the previous one. At 100,000 steps: 100,816 to 100,824 steps, 111 branches, 10 histories, an active path 92,247 to 92,446 steps deep
-- The first design is measured at `main` of 2026-11-04 (the history of branches named by their last step); "second design" is the same suite after the history core, then persistence (both 2026-11-04) and a fix pass (2026-11-05), seed 1, same machine. Two seeds (1 and 2) were run for the first design, shown "seed 1 / seed 2"; the 1,000-step column depends on which rare kinds fell in the first thousand steps (seed 2 had a marker result early) and is noisy; at 10,000 steps sizes that depend on which large values were made differ by up to 55%; from 50,000 up the seeds agree within about 16%
-- Noisy: every maximum and most p95 (garbage-collection pauses land in single steps: the recorder maximum of 87 to 91 ms at 100,000 steps is collection), the 1,000-step column, replay milliseconds per step. Not noisy: byte counts, character counts, the sizes at which things crash, and how the accounting, autosave, jump and delete costs grow
+- Measured on 2026-11-04 and 2026-11-05, one seed. The 1,000-step column depends on which rare kinds fell in the first thousand steps
+- Noisy: every maximum and most p95 (garbage-collection pauses land in single steps), the 1,000-step column, replay milliseconds per step. Not noisy: byte counts, character counts, and how the jump and delete costs grow
 
-### The first design against the second
-
-Measured on 2026-11-04 (Apple M1 Pro, 10 cores, 16 GB, Node v26.11.1; a mixed
-history on 1,000,000 cells and 20,000 genes, seed 1; timings within about ±20%
-are noise). The rest of the same runs follows in the tables below.
+### The history at each size
 
 | What | 1k steps | 10k steps | 100k steps |
 |---|---|---|---|
-| Memory accounting per step, ms (a walk of the pool → a counter) | 3.2 → 0.0 | 46.5 → 0.0 | 796 → 0.0 |
-| `history.get` of every branch (recursion → a loop) | ok → ok | stack overflow → ok | stack overflow → ok |
-| Delete a step with 1,000 after it (every later step applied again → only its dependants) | 265 → 595 ms | 1,823 → 41 ms | 42,909 → 491 ms |
-| Undo, p50 ms (no walk of the path) | 0.18 → 0.21 | 1.6 → 0.16 | 40.2 → 0.08 |
-| `history.get`, characters (everything → a page of 200 steps) | 291,503 → 67,308 | 2,887,596 → 67,654 | 27,330,523 → 73,009 |
-| Recorder, p50 / p95 ms, every step | 0.13 / 0.41 → 0.22 / 0.80 | 0.13 / 0.60 → 0.20 / 1.48 | 0.15 / 1.45 → 0.15 / 1.24 |
-| Autosave write per step, p50 ms | 1.7 → 0.3 | 47 → 0.2 | 848 → 0.3 |
-| Autosave in IndexedDB, MiB | 16 → 8.2 | 217 → 96 | 2,880 → 1,474 |
-| Session file of the whole history, MiB | 2.5 → 3.3 | 66.8 → 35.5 | write fails → 743 |
+| Recorder, every step, p50 / p95 ms | 0.29 / 0.92 | 0.31 / 1.43 | 0.24 / 2.33 |
+| Brush of 1,000 cells, recorder p50 / p95 ms | 0.53 / 1.36 | 1.35 / 2.99 | 2.46 / 5.36 |
+| Analysis panel switched, recorder p50 ms | not measured | 9.73 | 9.62 |
+| Differential expression / markers / correlation, recorder p50 ms | not measured | 10.59 / 19.17 / 10.79 | 11.48 / 16.78 / 10.87 |
+| Label edit / user field, recorder p50 ms | not measured | 0.70 / 1.51 | 1.19 / 1.85 |
+| Undo, p50 ms | 0.13 | 0.34 | 0.08 |
+| Jump to a random step, p50 / max ms | 0.9 / 1.4 | 10.8 / 21.5 | 58.3 / 92.1 |
+| Delete a step with 10 / 100 / 1,000 after it (only dependants applied again), ms | 4 / 34 / 581 | 24 / 26 / 25 | 140 / 156 / 414 |
+| `history.get`, a page of 200 steps, characters | 67,308 | 67,654 | 73,009 |
+| `history.summary`, characters | 664 | 1,941 | 16,103 (102 branches) |
+| Autosave write per step, p50 ms | 0.3 | 0.2 | 0.3 |
+| Autosave in IndexedDB, MiB | 8.2 | 96 | 1,474 |
+| Session file of the whole history, MiB / s to write | 3.3 / 0.81 | 35.5 / 7.2 | 743 / 114.9 |
+| Head shown (manifest and eager chunks read), s | 0.08 | 0.37 | 4.0 |
+| Whole load (eager, then lazy, then applied), s | 0.29 | 2.49 | 75.1 |
+| Share, state only (head as one squashed step), MiB / s | 1.9 / 0.62 | 7.9 / 3.5 | 46.8 / 23.5 |
+| Share, steps only (no values), MiB / s | 0.20 / 0.06 | 1.26 / 0.32 | 12.1 / 3.5 |
+| Save with results recomputed, MiB / s | 2.0 / 0.76 | 15.9 / 5.3 | 143 / 55.2 |
+| A named save ("Save as" to this browser, the whole history), s | 0.12 | 1.11 | 19.4 |
 
-### The first design at every size
+A kind costs what the values it touches cost. Hashing is most of the recorder:
+SHA-256 of a 4 MB array is 2.3 ms, and a new analysis result is hashed over the
+canonical text of every result the analysis domain holds (1.5 to 10 MB). A
+label edit and a user field grow with the user fields held.
 
-First-design figures at 1,000, 10,000, 50,000 and 100,000 steps for both
-seeds ("seed 1; seed 2"). The comparison above restates seed 1 of some rows
-beside the second design.
+A jump costs the steps between the two: a random step at 100,000 is about
+57,000 steps away, walked once each way; a jump to a near step, an undo and a
+redo cost a few steps. What remains of a delete at 100,000 steps is linear and
+cheap: reading the values at the deleted step's parent from the root (one walk)
+and the dependants' own dispatches. `history.summary` grows with branches,
+groups and turns, never with steps, and takes 87 ms at 100,000 steps, most of
+it the stale check over the path to the head.
 
-| What | 1k steps | 10k | 50k | 100k |
-|---|---|---|---|---|
-| Recorder p50 / p95 ms, every step since the last checkpoint | 0.13 / 0.41; 0.11 / 0.39 | 0.13 / 0.60; 0.13 / 0.62 | 0.14 / 0.89; 0.14 / 0.92 | 0.15 / 1.45; 0.15 / 1.52 |
-| Recorder maximum ms | 3; 17 | 20; 32 | 36; 34 | 91; 87 |
-| Memory accounting per step, ms (a walk of the pool on the main thread) | 3.2; 4.0 | 46.5; 62.3 | 342; 333 | 796; 927 |
-| Autosave write per step, p50 ms | 1.7; 3.0 | 47; 63 | 345; 335 | 848; 897 |
-| Autosave in IndexedDB, MiB | 16; 24 | 217; 290 | 1,379; 1,301 | 2,880; 2,966 |
-| Whole history written at once ("Save as", a resumed autosave), s | 0.06; 0.12 | 0.82; 1.00 | 5.6; 5.5 | 13.3; 13.5 |
-| A saved state read back and loaded, ms | 94; 202 | 1,307; 1,574 | not measured | not measured |
-| Jump to a random step, p50 / max ms | 0.6 / 0.7; 6.9 / 7.8 | 10.1 / 11.0; 9.2 / 10.9 | 22.4 / 27.8; 21.8 / 29.6 | 41.4 / 53.0; 42.4 / 84.6 |
-| Undo / redo p50 ms | 0.18 / 0.27; 0.17 / 0.24 | 1.6 / 1.9; 1.4 / 1.8 | 14.1 / 20.0; 13.7 / 18.2 | 40.2 / 56.2; 40.3 / 57.7 |
-| Delete a step with 10 / 100 / 1,000 after it, ms | 5 / 33 / 265; 36 / 157 / 563 | 87 / 290 / 1,823; 21 / 264 / 1,782 | 193 / 1,561 / 15,090; 177 / 1,443 / 14,991 | 515 / 4,817 / 42,909; 502 / 5,237 / 41,728 |
-| Replay, ms per step | 0.18; 1.2 | 1.3; 0.8 | 0.58; 0.23 | 0.46; 0.42 |
-| `history.get` of the shown path, characters | 291,503; 291,803 | 2,887,596; 2,902,814 | 13,651,519; 13,617,050 | 27,330,523; 27,237,749 |
-| `history.get` with every branch | 294,651; ok | stack overflow; same | stack overflow; same | stack overflow; same |
-| Session file, MiB | 2.5; 14.6 | 66.8; 102.7 | 504; 446 | write fails |
-| Session write / load, s | 0.7 / 0.2; 1.1 / 0.4 | 7.7 / 2.5; 10.2 / 3.3 | 50.4 / 18.0; 46.2 / 17.4 | not measured |
-| JS heap / ArrayBuffers after collection, MiB | 33 / 43; 75 / 80 | 235 / 325; 318 / 418 | 399 / 956; 394 / 863 | 866 / 1,864; 882 / 1,907 |
-| Pool: distinct values / typed-array MiB | 1,098 / 13; 1,104 / 17 | 10,599 / 155; 10,509 / 197 | 51,986 / 943; 51,877 / 846 | 101,585 / 1,835; 101,411 / 1,869 |
+Where the 100,000-step file's bytes are: steps 12.1 MB (15 eager pieces, 97 MB inflated), the head's
+values 1.8 KB with 46.6 MB of the arrays it names, and lazily 625.9 MB of raw arrays (analysis
+results and user-field codes), 62.9 MB of cell sets, 18.3 MB of parts (283 MB inflated: each
+sub-value two values share is stored once) and 8.1 MB of value skeletons. JSON is cut into pieces of
+16 MiB, so no string nears the engine's limit.
 
-The memory accounting and the autosave write both walked the whole pool after every step (the
-accounting in `dataset-history.js`, the autosave through `pool.byteLength()` and a copy of every
-stored step id), so together they passed one 60 Hz frame at about 2,000 steps and cost about 1.7 s
-a step at 100,000. Recording itself stayed flat: hashing was over 90% of the recorder in every kind
-whose recorder p50 was above 0.2 ms and 60 to 80% below.
+Compression per chunk by measured gain: gzip is
+kept only where it saves a sixteenth; skeletons inflate 6 to 15x (the lazy values chunk about 6.8x),
+raw float arrays 1.28x (1.27x measured earlier), cell sets 1.37x.
 
-### Recording cost by step kind
+Parameter arrays a step names are
+lazy unless the head's values name them, so the head is shown after 1.4 s at 50,000 steps while the
+rest reads behind it.
 
-First design, recorder p50 / p95 ms, mixed history.
-
-| Kind | 10k, seed 1 | 10k, seed 2 | 100k, seed 1 | 100k, seed 2 |
-|---|---|---|---|---|
-| camera | 0.05 / 0.07 | 0.05 / 0.08 | 0.05 / 0.08 | 0.05 / 0.09 |
-| color by field or gene | 0.17 / 0.23 | 0.17 / 0.21 | 0.17 / 0.24 | 0.17 / 0.53 |
-| category filter, range filter | 0.09 / 0.12, 0.14 / 0.19 | 0.09 / 0.14, 0.14 / 0.33 | 0.09 / 0.13, 0.14 / 0.20 | 0.09 / 0.16, 0.14 / 0.40 |
-| brush of 1,000 cells, of 100,000 | 0.22 / 0.76, 0.46 / 1.13 | 0.21 / 0.82, 0.43 / 1.10 | 0.23 / 1.32, 0.45 / 1.54 | 0.25 / 1.30, 0.47 / 1.54 |
-| brush of 500,000, of about 1,000,000 | 1.36 / 1.75, 2.35 / 2.37 | 1.36 / 1.62, 2.29 / 2.34 | 1.39 / 3.28, 2.37 / 2.74 | 1.41 / 2.91, 2.38 / 2.67 |
-| label edit | 0.58 / 0.99 | 0.57 / 1.12 | 1.48 / 2.80 | 1.57 / 3.24 |
-| user field (1,000,000 codes) | 1.09 / 1.33 | 1.09 / 2.76 | 2.09 / 3.08 | 2.13 / 3.50 |
-| setting | 0.26 / 0.58 | 0.27 / 0.64 | 0.27 / 0.75 | 0.27 / 0.85 |
-| panel moved, section opened | 0.07 / 0.09 | 0.07 / 0.12 | 0.07 / 0.10 | 0.07 / 0.14 |
-| analysis panel switched | 11.97 / 13.65 | 12.37 / 13.58 | 13.36 / 15.06 | 13.36 / 17.20 |
-| differential expression | 8.95 / 14.65 | 14.30 / 20.29 | 15.62 / 21.51 | 15.19 / 19.96 |
-| marker genes | 18.54 / 20.35 | 18.68 / 32.06 | 19.82 / 38.71 | 19.90 / 36.79 |
-| correlation | 13.09 / 14.33 | 13.67 / 14.89 | 14.15 / 16.71 | 14.36 / 18.49 |
-
-A kind costs what the values it touches cost: the analysis kinds hash the whole `analysis` value
-(canonical JSON of every result, 20,000 gene names included, about 1.5 MB) twice, before and after,
-so switching the analysis panel, which changes one string, costs 12 to 13 ms; label edits and user
-fields grow with the history because `field-overlays` holds every user field made so far, and one
-label edit touches five domains; a brush costs its cells' bytes (SHA-256 of a 4 MB array is
-2.3 ms). The camera, color, filter, setting and layout kinds are flat from 10k to 100k steps.
+A collect (what removing a saved state anywhere, and the page's start, runs over every record this
+browser keeps, `autosave-store.js` `collect()`, which plans its deletions in `planCollect`) takes 8 ms at 1,000 steps and 55 ms at 10,000 in the
+suite's IndexedDB stand-in, linear in the records; from 50,000 steps the stand-in holds no records
+(the suite lets them go to fit in memory), so it is not measured there. A browser's IndexedDB adds
+the structured clone of every record it reads (the parts' 283 MB of text at 100,000 steps), so a
+collect there costs seconds at that size, off the recording path; reference counts per record would
+make it O(change) (not built).
 
 ### Bytes a step of each kind adds
 
-First-design figures are bytes a step (session file; step record / values / arrays of it; autosave
-in IndexedDB); the second design is "→ " after (persistence, 2026-11-04). Caution on the second
-design's camera, setting and panel rows: the run measured each kind with a person's origin and a
-turn that a person's step does not record, so a kind that coalesces merged every change into the
-warm-up step; "225 → 0" for camera and the other coalescing rows measured merges, not steps. The
-run was corrected on 2026-11-11 (each kind alone as a notebook cell with a turn each, only appended
-steps counted, `merged` must be 0, the turn record of about 270 bytes a step at 5,000 cells included
-in `fileBytesPerStep`); the second-design column of the coalescing kinds has not been measured again.
+| Kind | Session file | Autosave in IndexedDB | Autosave write p50 ms |
+|---|---|---|---|
+| color by field, by gene | 32, 124 | 960, 1,057 | 0.09, 0.10 |
+| category filter, range filter | 226, 220 | 2,033, 1,946 | 0.14, 0.14 |
+| brush of 1,000, of 100,000 cells | 2,512, 66,009 | 16,656, 108,475 | 0.53, 1.68 |
+| brush of 500,000 scattered, of about 1,000,000 | 125,745, 2,774 | 129,551, 7,429 | 6.65, 8.12 |
+| cells hidden (10,000 more) | 941 | 1,406 | 3.39 |
+| label edit, user field (1,000,000 codes) | 260, 293,570 | 4,488, 1,003,955 | 0.47, 0.82 |
+| differential expression, markers, correlation | 1,133,244, 7,712,512, 722,146 | 1,607,066, 9,630,817, 808,421 | 8.31, 14.96, 7.64 |
 
-| Kind | Session file | Step record / values / arrays (first design) | Autosave in IndexedDB | Recorder p50 ms | Autosave write p50 ms |
-|---|---|---|---|---|---|
-| camera | 225 → 0 (coalesced, see above) | 125 / 100 / 0 | 999 → 282 | 0.06 | 0.36 → 0.11 |
-| color by field, by gene | 27, 116 → 32, 124 | 25 / 2 / 0, 72 / 44 / 0 | 501, 580 → 960, 1,057 | 0.10, 0.11 | 0.29, 0.30 → 0.09, 0.10 |
-| category filter, range filter | 138, 182 → 226, 220 | 79 / 57 / 0, 108 / 74 / 0 | 1,422, 1,404 → 2,033, 1,946 | 0.07, 0.12 | 0.38, 0.37 → 0.14, 0.14 |
-| brush of 1,000, of 100,000 cells | 2,413, 65,908 → 2,512, 66,009 | 121 / 239 / 1,746, 124 / 201 / 65,268 | 18,228, 407,975 → 16,656, 108,475 | 0.33, 0.46 | 0.90, 0.63 → 0.53, 1.68 |
-| brush of 500,000 scattered, of about 1,000,000 | 125,687, 2,661 → 125,745, 2,774 | 125 / 182 / 125,062, 113 / 174 / 2,061 | 2,003,696, 3,999,997 → 129,551, 7,429 | 1.29, 3.32 | 0.79, 1.73 → 6.65, 8.12 |
-| cells hidden (10,000 more) | 979 → 941 | 105 / 83 / 175 | 1,556,493 → 1,406 | 1.02 | 0.56 → 3.39 |
-| label edit, user field (1,000,000 codes) | 169, 293,496 → 260, 293,570 | 82 / 87 / 0, 156 / 275 / 292,752 | 4,025, 1,009,124 → 4,488, 1,003,955 | 0.24, 0.93 | 0.54, 0.81 → 0.47, 0.82 |
-| setting | 167 | 79 / 88 / 0 | 6,011 | 0.28 | 0.88 |
-| panel moved, section opened | 139, 90 | 83 / 55 / 0, 56 / 33 / 0 | 1,288, 789 | 0.07, 0.06 | 0.38, 0.32 |
-| analysis panel switched | 1,605 → 31 | 23 / 1,582 / 0 | 8,299 → 1,358 | 12.38 | 15.29 → 0.18 |
-| differential expression, markers, correlation | 1,228,632, 7,811,814, 825,373 → 1,133,244, 7,712,512, 722,146 | 63 / 103,829 / 1,121,630, 64 / 103,875 / 7,678,163, 63 / 103,810 / 718,779 | 2,115,669, 10,115,645, 1,315,735 → 1,607,066, 9,630,817, 808,421 | 13.88, 20.36, 13.52 | 24.17, 27.40, 23.44 → 8.31, 14.96, 7.64 |
-
-The session file is gzip'd chunks; "arrays" is the typed arrays each value names, raw or cell-set
-encoded, gzip'd; the autosave of the first design held arrays raw and skeletons and step records
-uncompressed. The analysis-panel row is small only because the panel was switched among three
-values that repeat; a real session's analysis values do not repeat, and each new combination stores
-the whole skeleton again (about 0.5 MB uncompressed, 0.1 MB gzip'd, mostly gene names). A brush's
-step holds its cells in its parameters as well as in the group, as the same array stored once; in
-the first design every parameter array was eager, so at 50,000 steps 65 MB of the 504 MB file had to
-be read before the head was shown (the head's own value skeletons were 0.1 MB).
-With persistence, encoding a cell set costs 6 to 8 ms a step for 500,000 to 1,000,000 cells, off the
-recording path (the write runs in the next task).
-
-### Where the bytes go in the first design
-
-| Domain | Distinct values | Skeleton JSON | Arrays (each once) | Why |
-|---|---|---|---|---|
-| analysis | 719 | 339 MB | 965 MB | every value repeats every result's 20,000 gene names in its skeleton (about 0.47 MB each); the arrays are float64 and float32 statistics that gzip barely compresses |
-| field-overlays | 6,816 | 252 MB | 125 MB | every value holds every user field and rename so far, so a label edit re-stores the list: O(edits x fields) |
-| highlights | 16,720 | 106 MB | 648 MB | every value lists every live group (up to 30); arrays are shared by digest |
-| settings | 16,275 | 86 MB | 0 | every value is the whole 120-control inventory (about 5.3 KB) re-stored by every slider step |
-| filters | 11,377 | 18 MB | 0 | |
-| layout, camera, colors | 9,711 / 22,374 / 7,233 | 6.7 / 5.2 / 5.2 MB | 0 | |
-| visibility | 631 | 0.1 MB | 63 MB | |
-
-The values held about 0.8 GB of skeleton JSON and 1.8 GB of arrays. In the session file the lazy
-values chunk was one JSON string: 357 to 375 MB at 50,000 steps (seed 1, uncompressed), which
-overflowed V8's string limit (about 512 MiB) between 50,000 and 100,000 steps, extrapolated near
-70,000 to 75,000. A marker-genes result adds 7.8 MB to the file, a differential expression 1.2 MB,
-a correlation 0.8 MB; a camera step 225 bytes, a setting 167, a label edit 169.
-
-### What broke first in the first design, and at what size
-
-| Size | What |
-|---|---|
-| about 400 steps (extrapolated from 1,000 and 10,000) | with the State panel open (as it is by default) a recorded step's timeline redraw passes one 60 Hz frame: 35 to 37 ms at 1,000 steps and 296 to 299 ms at 10,000; at 10,000 steps opening the panel held the page 660 to 750 ms, scrolling ran at about 5 fps, a slider drag at about 3 fps with recording and slowed by paint even without |
-| about 510 steps on the shown path | `history.get` passes the connector's 150,000 characters (about 293 a step in both runs; with every branch at about 500 steps in all); at 100,000 steps one read was 27 MB |
-| about 2,000 steps | the memory accounting plus the autosave write after each step pass one 60 Hz frame (16.7 ms): 4.9 to 7 ms at 1,000, 94 to 125 ms at 10,000, linear in the pool; at 10,000 steps a slider drag that records a step per frame could not keep up |
-| about 5,000 steps deep | two recursions threw "Maximum call stack size exceeded" (Node's default stack; the browser's stack was not measured): `history.get` with every branch (4,997 steps on a bare chain, failing at every checkpoint from 10k up) and deleting a step with more than about 4,600 to 6,000 steps after it (5,036 on a bare chain); a failed delete changed nothing |
-| 10,000 to 50,000 steps | undo and redo pass a frame (14 to 20 ms at 50,000, 40 to 58 ms at 100,000); delete a step costs about 15 to 50 ms per later step |
-| between 50,000 and 100,000 steps | saving the session file threw `RangeError: Invalid string length`; the autosave kept working because it wrote one record per value |
-| 100,000 steps | nothing else crashed; every step cost about 1.7 s of main thread, the autosave held 2.9 GB, and in Node the history held 0.87 GB of heap and 1.9 GB of arrays with no collectable garbage; the heap alone does not reach a tab's limit (about 4 GB in Chromium) but the arrays count against the tab's memory. The pool keeps every distinct value for the dataset's life, so memory growth is unbounded by design |
-
-Moves were O(depth): a jump to a random step 0.6 ms at 1,000 steps and 41 to 42 ms at 100,000; undo
-40 ms at 100,000 because every move re-walked the path from the root several times; deleting a step
-applied each later step again at O(depth), about 50 ms a step at 100,000.
+The session file is gzip'd chunks. A brush's step holds its cells in its parameters as well as in
+the group, as the same array stored once. Encoding a cell set costs 6 to 8 ms a step for 500,000 to
+1,000,000 cells, off the recording path (the write runs in the next task).
 
 ### In a real page: recording on against bypassed
 
@@ -749,27 +666,16 @@ figure of 2.4 ms hashing plus capture). The marker run cannot be compared: only 
 (recording on) computed (190 ms, one 64 ms long task); every later run in both modes reused the
 analysis's cached result.
 
-### The timeline of the first design against the virtualised graph
+### The State panel's graph
 
-First design, settings steps, two sliders alternating; run 1, run 2. The graph is a history of
-10,000 steps and 100 branches (100 branches of 10 steps forking from the first 100 steps, a main
-line to 10,000, a third of it camera moves), three runs.
+A history of 10,000 steps and 100 branches (100 branches of 10 steps forking from the first 100
+steps, a main line to 10,000, a third of it camera moves), three runs.
 
-| | Timeline, 1k steps | Timeline, 10k steps | Graph, 10k steps and 100 branches (3 runs) |
-|---|---|---|---|
-| Opening the panel until the step shown is drawn, ms | 67, 72 (long task 64, 69) | 663, 659 (long tasks 708, 705) | 28, 33, 32 |
-| Rows in the page | every step | every step (10,000) | 24 |
-| One more step until its row is drawn, ms | 37, 35 | 299, 296 (long task 374, 370) | 78, 82, 79, of which the panel 22 to 25 (the rest is the stand-in core validating the whole history per step) |
-| One more step, the panel's script / layout / style ms (run 2) | 9 / 10 / 14 | 64 / 112 / 127 | script 14.4-14.5 |
-| Opening, main thread script / layout / style ms (run 2) | 45 / 13 / 14 | 366 / 158 / 133 | |
-| Scrolling 120 frames: frame p50 / p95 / max ms | 8.3 / 9.3 / 15.8, 8.3 / 8.9 / 9.3 | 199 / 675 / 1,108, 200 / 667 / 1,112 | 8.4 / 17.6 / 41.7, 8.4 / 17.6 / 33.3, 8.4 / 16.9 / 41.5 |
-| Scrolling, main thread task / script / layout / style ms (run 2) | 263 / 3 / 0.3 / 3.5 | 31,427 / 309 / 72 / 28 | no long task |
-| DOM nodes in the page | about 20,000 to 22,000 | about 120,000 to 160,000 | |
-
-The timeline rebuilt the whole list on every render (`replaceChildren` with every row), so opening
-and adding a step grew linearly with the rows; scrolling 10,000 rows ran at about 5 fps with under
-2% of the time in script, layout or style (the rest inferred, not traced, to be paint and
-compositing of about 100,000 more DOM nodes).
+| | Measured |
+|---|---|
+| Opening the panel until the step shown is drawn, ms | 28, 33, 32 |
+| Rows in the page | 24 |
+| Scrolling 120 frames: frame p50 / p95 / max ms | 8.4 / 17.6 / 41.7, 8.4 / 17.6 / 33.3, 8.4 / 16.9 / 41.5 |
 
 The graph keeps only the rows in view, a few above and
 below, the focused row and the open details, so its cost is flat in the steps: its layout is 5 ms at
@@ -781,25 +687,10 @@ make 9,100 rows for 10,000 steps.
 A new step is laid out from the layout before (only the path's
 last row and what follows): in Node, 40 steps appended at 10,000 cost 0.17 ms a step (median) of
 layout against 6.6 ms laid out whole, equal row for row; in Chromium the panel's frame for one more
-step (20 steps, the stand-in core's validation excluded) is 10.3 ms median, 12.3 p90, 13.1 max
-against 22 to 25 ms before, the rest the browser's style and layout of the rows written. Formatting
-times reuses one `Intl.DateTimeFormat` per format (a new one per row cost 4 ms a step). The
-10,000-step run after the change: opening 31 ms, 24 rows, scrolling p50 / p95 15.7 / 17.3 ms on a
-machine shared with other runs.
+step (20 steps, the stand-in core's validation excluded) is 10.3 ms median, 12.3 p90, 13.1 max, the rest the browser's style and layout of the rows written. Formatting
+times reuses one `Intl.DateTimeFormat` per format (a new one per row cost 4 ms a step).
 
-### A slider drag at 10,000 steps, and the page's memory
-
-| | Recording on | Bypassed |
-|---|---|---|
-| Wall time for 120 frames, s | 35.8, 39.2, 37.9 | 23.1, 27.2, 24.9 |
-| Frame p50 / p95 ms | 326-333 / 824-924 | 16.7-16.9 / 907-942 |
-| Long tasks: count / total ms | 61-62 / 21,257-21,672 | 2 / 456-505 |
-| Main thread task / script / layout / style, s | 23.2-23.6 / 4.5-4.7 / 6.5-6.6 / 7.4-7.5 | 2.5-2.8 / 0.66-0.69 / 0.06-0.08 / 1.27-1.32 |
-
-Recording cost about 21 s of main thread over 120 inputs (each recorded step's timeline redraw,
-300 to 370 ms; about 3 fps). Bypassed, the drag still took 23 to 27 s with 2.5 s of main thread: the
-frames waited on painting a page that holds the 10,000-row list, so the visible history slowed the
-page even when nothing was recorded.
+### The page's memory
 
 Memory in the page for settings steps only (417 distinct values for 10,000 steps, so the floor of a
 history's heap), run 1 / run 2: JS heap after collection 14.2 / 14.3 MB at the start, 16.7 / 16.6 at
@@ -812,19 +703,8 @@ inventory).
 
 ### Python and R reading a session file
 
-The time is `read_session` / `cellucid_read_session` alone (the R package loaded once). First design
-(session file as the web app then wrote it): run 1 ran beside another job's Playwright run, run 2
-alone.
-
-| File | Bytes | Python, run 1 | Python, run 2 | R, run 1 | R, run 2 |
-|---|---|---|---|---|---|
-| golden (second-design shape), 13 steps | 23,710 | 7, 6, 5 | 20, 9, 7 | 382, 381, 41 | 361, 341, 38 |
-| golden + 1,000 steps | 43,232 | 63, 63, 80 | 67, 59, 70 | 738, 734, 814 | 684, 692, 763 |
-| golden + 10,000 steps | 209,291 | 674, 730, 717 | 625, 670, 677 | 7,350, 7,343, 7,417 | 6,958, 7,051, 7,033 |
-| golden + 100,000 steps | 1,870,373 | 7,480, 8,071, 8,697 | 6,957, 7,476, 8,004 | 259,743, 261,665, 254,863 | 217,849, 237,363, 241,057 |
-| the web app's own file then (first-design shape, 1,000 steps) | 168 KB | refused | refused | refused | refused |
-
-After persistence the same files (one run, beside another job's Playwright run):
+The time is `read_session` / `cellucid_read_session` alone, ms (the R package loaded once; one run,
+beside another job's Playwright run):
 
 | File | Bytes | Python | R |
 |---|---|---|---|
@@ -834,128 +714,9 @@ After persistence the same files (one run, beside another job's Playwright run):
 | golden + 100,000 steps | 1,883,686 | 9,594, 10,289, 10,522 | 110,353, 102,554, 104,897 |
 | the web app's own Save, 1,000 mixed steps | 235,662 | 581, 546, 544 | 3,859, 4,200, 4,321 |
 
-Python is linear at about 70 to 80 microseconds a step (about 0.1 ms after persistence). R was
-superlinear in the first design: about 0.7 ms a step at 1,000 to 10,000 steps but 2.2 to 2.6 ms at
-100,000 (10x the steps took 31 to 37x the time; a list grown one element at a time or a lookup by
-scanning would do it, not profiled); after persistence, 10x the steps takes 12x (0.85 s, 8.5 s,
-105 s). The files grew by step records only (their values are the golden's 13 steps' values), so
-these figures are the step-parsing cost alone.
-
-### Persistence against the first design, by size
-
-Rows of the first table of this section (autosave write, autosave in IndexedDB, session file size) are not repeated.
-
-| What | 1k | 10k | 50k | 100k |
-|---|---|---|---|---|
-| Session write, s | 0.7 → 0.81 | 7.7 → 7.2 | 50.4 → 51.8 | write fails → 114.9 |
-| Head shown (manifest and eager chunks read), s | → 0.08 | → 0.37 | → 1.42 | → 4.0 |
-| Whole load (eager, then lazy, then applied), s | 0.2 → 0.29 | 2.5 → 2.49 | 18.0 → 19.8 | → 75.1 |
-| Share, state only (head as one squashed step), MiB / s | → 1.9 / 0.62 | → 7.9 / 3.5 | → 28.4 / 12.2 | → 46.8 / 23.5 |
-| Share, steps only (no values), MiB / s | → 0.20 / 0.06 | → 1.26 / 0.32 | → 6.0 / 1.9 | → 12.1 / 3.5 |
-| Save with results recomputed, MiB / s | → 2.0 / 0.76 | → 15.9 / 5.3 | → 73.5 / 25.7 | → 143 / 55.2 |
-| A named save ("Save as" to this browser, the whole history), s: first design → first run → second run | 0.06 → 0.15 → 0.12 | 0.82 → 1.55 → 1.11 | 5.6 → 15.2 → 18.2 | 13.3 → 30.2 → 19.4 |
-
-Where the 100,000-step file's bytes are: steps 12.1 MB (15 eager pieces, 97 MB inflated), the head's
-values 1.8 KB with 46.6 MB of the arrays it names, and lazily 625.9 MB of raw arrays (analysis
-results and user-field codes), 62.9 MB of cell sets, 18.3 MB of parts (283 MB inflated: each
-sub-value two values share is stored once) and 8.1 MB of value skeletons. The load at 100,000 steps
-was a second run with a memory guard of 12 GiB so the process had room to hold the history twice
-(the first run skipped it: 5.2 GB resident against half a 7 GiB guard); the head was shown after
-4.0 s and the whole 100,813-step history loaded in 75.1 s (50,000 steps: 1.5 s and 18.0 s).
-
-Share
-forms: from 10,000 steps a state alone is 4.5 to 16x smaller than the whole history and steps only
-28 to 61x (at 1,000 steps 1.7x and 16x); recomputing results makes the file 1.7 to 5x smaller,
-because analysis results are the largest values.
-
-Compression per chunk by measured gain: gzip is
-kept only where it saves a sixteenth; skeletons inflate 6 to 15x (the lazy values chunk about 6.8x),
-raw float arrays 1.28x (1.27x measured earlier), cell sets 1.37x.
-
-Parameter arrays a step names are
-lazy unless the head's values name them, so the head is shown after 1.4 s at 50,000 steps while the
-rest reads behind it; the whole load stays where the first design's was.
-
-The session file is
-written at 100,000 steps because JSON is cut into pieces of 16 MiB, so no string nears the engine's
-limit; at 10,000 to 50,000 steps the file is a third smaller than before (`$part`: gene names and
-growing user-field lists once).
-
-A named save was 2 to 2.7x slower than the first design's (30 s at 100,000 steps in the first run)
-because it encoded every value, part and cell set of the whole history again before the store found
-most of them already kept by the autosave (the named save adds 98 MB to the 1.5 GB the autosave
-holds). Profiled on a history of 1,386 steps and 200,000 cells (named save 875 ms), measuring
-cell-set encodings was half of it and an `await` per node of every value most of the rest. Each
-array's cell-set bytes are now measured once (`history-file.js` `encodeArray`, cached per array as
-its digest is) and `splitValue` waits once per array and per part, not per node: the same save takes
-304 ms (2.9x quicker), and a session file written after the autosave reuses the same encodings. In
-the second full run (beside other jobs) a named save takes 0.12 / 1.11 / 18.2 / 19.4 s at 1,000 /
-10,000 / 50,000 / 100,000 steps: the snapshot and the stand-in's structured clone of every new
-record are what is left at scale.
-
-A collect (what removing a saved state anywhere, and the page's start, runs over every record this
-browser keeps, `autosave-store.js` `collect()`, which plans its deletions in `planCollect`) takes 8 ms at 1,000 steps and 55 ms at 10,000 in the
-suite's IndexedDB stand-in, linear in the records; from 50,000 steps the stand-in holds no records
-(the suite lets them go to fit in memory), so it is not measured there. A browser's IndexedDB adds
-the structured clone of every record it reads (the parts' 283 MB of text at 100,000 steps), so a
-collect there costs seconds at that size, off the recording path; reference counts per record would
-make it O(change) (not built).
-
-### The history core against the first design
-
-Rows the first comparison does not hold (second design, 2026-11-04).
-
-| What | 1k | 10k | 100k |
-|---|---|---|---|
-| Delete a step with 10 / 100 after it (only dependants applied again), ms | 5 / 33 → 7 / 40 | 87 / 290 → 24 / 44 | 515 / 4,817 → 179 / 213 |
-| Jump to a random step (the path between the two), p50 / max ms | 0.6 / 0.7 → 1.3 / 2.1 | 10.1 / 11.0 → 8.9 / 13.4 | 41.4 / 53.0 → 43.0 / 85.1 |
-| Analysis panel switched, recorder p50 ms | | 11.97 → 9.73 | 13.36 → 9.62 |
-| Differential expression / markers / correlation, recorder p50 ms | | 8.95 / 18.54 / 13.09 → 10.59 / 19.17 / 10.79 | 15.62 / 19.82 / 14.15 → 11.48 / 16.78 / 10.87 |
-| Label edit / user field, recorder p50 ms | | 0.58 / 1.09 → 0.70 / 1.51 | 1.48 / 2.09 → 1.19 / 1.85 |
-| `history.summary`, characters (no provider in the first design) | → 664 | → 1,941 | → 16,103 (102 branches) |
-
-With 1,000 steps after the deleted one at 100,000 steps, 69 steps were applied again (491 ms against
-42.9 s for all of them); what remains of a delete at 100,000 is linear and cheap: reading the values
-at the deleted step's parent from the root (one walk) and the dependants' own dispatches. A jump
-costs the steps between the two: a random step at 100,000 is about 57,000 steps away, walked once
-each way, so a random jump is as long as before; a jump to a near step, an undo and a redo cost a
-few steps. `history.summary` grows with branches, groups and turns, never with steps (16 KB at 102
-branches) and takes 87 ms at 100,000 steps, most of it the stale check over the path to the head.
-Hashing big values is cheaper but not gone: the canonical text is written in one synchronous pass
-after the arrays' digests (no wait per node), so switching the analysis panel went from 12 to 13 ms
-to 9.6 to 9.7 ms; what remains is SHA-256 over the canonical text of every result the analysis
-domain holds (1.5 to 10 MB), which a new result needs anyway. The label edit's and user field's
-recorder still grows with the user fields held (0.70 to 1.19 ms from 10,000 to 100,000 steps).
-The autosave write per step after the history core alone (the walk of the pool gone, the copy of
-every stored step id per write not yet) was 2.2 / 24.3 / 179.6 ms at 1,000 / 10,000 / 100,000 steps.
-
-### After the fix pass
-
-2026-11-05, seed 1, same machine; second design → after.
-
-What the pass changed that the suite sees: every edit runs alone, the pool releases what nothing
-refers to, a domain that follows another (the analyses follow the highlight pages) is captured with
-it, observed changes are read as their gesture's task ends, a delete compares inputs in canonical
-form, and steps taken out at once (a squash, a branch delete) have their depths computed again once.
-
-| | 1k | 10k | 100k |
-|---|---|---|---|
-| Recorder p50 / p95 ms, every step | 0.22 / 0.80 → 0.29 / 0.92 | 0.20 / 1.48 → 0.31 / 1.43 | 0.15 / 1.24 → 0.24 / 2.33 |
-| Brush of 1,000 cells, recorder p50 / p95 ms | 0.36 / 1.46 → 0.53 / 1.36 | → 1.35 / 2.99 | → 2.46 / 5.36 |
-| Delete a step with 1,000 after it, ms | 595 → 581 | 41 → 25 | 491 → 414 |
-| Delete with 10 / 100 after, ms | 7 / 40 → 4 / 34 | 24 / 44 → 24 / 26 | 179 / 213 → 140 / 156 |
-| Undo p50, ms | 0.21 → 0.13 | 0.16 → 0.34 | 0.08 → 0.08 |
-| Jump p50 / max ms | 1.3 / 2.1 → 0.9 / 1.4 | 8.9 / 13.4 → 10.8 / 21.5 | 43.0 / 85.1 → 58.3 / 92.1 |
-| A 500-step squash near the root, 100,000 steps below (fake page) | | | 6,251 → 89 ms |
-
-Capturing the analyses with every highlight change first cost a hash of every result they held: a
-brush's recorder p50 went to 11.7 ms at 100,000 steps in an intermediate run. The analysis domain
-now gives back the value it captured last while nothing about it changed, and the pool never
-hashes a value object twice (`value-pool.js`), so the follow-up costs a comparison: 2.5 ms p50 at
-100,000 steps with the mixed history's analyses held (about 1.6 MB of results), 0.5 ms at 1,000. A
-squash or branch delete takes all its steps out first and computes the depths below once (6.3 s to
-89 ms). A delete compares its inputs in canonical form: at 1,000 steps the 1,000-later-steps delete
-is where it was (most of its dependants change what they read); the others are flat or faster.
+Python is linear at about 0.1 ms a step; in R 10x the steps takes 12x (0.85 s, 8.5 s, 105 s). The
+files grew by step records only (their values are the golden's 13 steps' values), so these figures
+are the step-parsing cost alone.
 
 ### Smaller measurements
 
@@ -1002,10 +763,6 @@ one value finds one by its id through an index of its own.
 
 ### The autosave and the browser
 
-**Cells in the autosave** (same run, bytes a step in IndexedDB): a brush of
-about 1M cells 3,999,997 → 7,429; 500,000 scattered cells 2,003,696 →
-129,551; 10,000 more cells hidden 1,556,493 → 1,406.
-
 **A tab closed during a write** (Firefox, by 2026-11-06): with every write of
 the transaction made at once and the transaction told to commit, 60 closes
 mid-write kept 54 writes whole and 6 not at all, never a part. Before, 3
@@ -1019,16 +776,8 @@ values): measured 20 to 120 ms on a loaded laptop.
 
 | What | When | Result | Would need |
 |---|---|---|---|
-| A branch as the name of its current last step | until 2026-11-04 | No delete of a branch, names not unique, fork points hard to find (Decisions, above). Replaced by branch records | — |
-| Recursive walks of the tree (`history.get` with every branch, the steps below a deleted one) | until 2026-11-04 | `RangeError: Maximum call stack size exceeded` about 5,000 steps deep. Replaced by loops over steps kept in id order | — |
-| A walk of the value pool after every step (the memory accounting, the autosave's size) | until 2026-11-04 | 0.8 s a step at 100k steps for each. Replaced by a byte counter kept as values come and go | — |
-| Cells stored raw by the autosave | until 2026-11-04 | 4.0 MB for a brush of about 1M cells. Replaced by the cell-set encoding the session file uses | — |
-| A stored picture of each step | removed 2026-11-04 | Never shipped in a release: judged to bloat the history | A reason to keep pictures that outweighs their bytes |
 | Hashing a result once by its identity (a sub-value's hash in the canonical text) | 2026-11-04, not adopted | It would change the value hash rule that the session file, the autosave and the Python and R readers verify. Sub-values are deduplicated on the storage side instead | One change of the hash rule across the three repositories |
-| A timeline that rebuilt its whole list on every render (`replaceChildren` with every row) | until 2026-11-04 | At 10,000 steps opening the panel held the page 660 to 750 ms and one more step took 300 to 370 ms; scrolling ran at about 5 fps over about 100,000 more DOM nodes (Measurements, "The timeline of the first design against the virtualised graph"). Replaced by a graph that keeps only the rows in view | — |
-| A named save that measured every cell-set encoding again and awaited once per node of every value | until 2026-11-04 | 875 ms on a history of 1,386 steps and 200k cells, half of it measuring (Measurements, "Smaller measurements"). Replaced by bytes measured once per array and one await per array and part | — |
 | A narrower "touched range" bound for the loop that writes a hidden-cell list | not adopted | 4x slower than the buffer length, which keeps V8's elided bounds-check fast path | — |
-| Writes of one transaction made one at a time, each awaited | until 2026-11-06 | A closed tab kept a part of a write (Persistence, above). Replaced by all writes at once and an explicit commit | — |
 | Holding a second observed change until an earlier one on its domains settles | 2026-11-22, not adopted | An observed change has already changed the state when it is heard, so both are in one domain value before either is recorded: holding the second puts its change into the first one's step and drops its own | — (Known limits) |
 
 ## Known limits and open items
@@ -1067,9 +816,8 @@ values): measured 20 to 120 ms on a loaded laptop.
   analysis domain holds (9.6 to 9.7 ms for a panel switch at 10k and 100k
   steps in the run above). Hashing in a worker is not built: it would take the remaining 2.4 ms of a brush of 1,000,000 cells off the input path.
 - **A jump costs the steps between the two.** A jump to a random step at 100k
-  steps is about 57,000 steps away and takes about as long as in the first
-  design (p50 41 → 43 ms); an undo, a redo and a jump to a near step cost a
-  few steps.
+  steps is about 57,000 steps away (58 ms at the median); an undo, a redo and a
+  jump to a near step cost a few steps.
 - **The pool's plain data is not bounded.** It keeps every distinct value's
   structure for the dataset's life (at 100,000 steps 0.87 GB of heap in
   Node); the typed arrays (1.9 GB there) are what the second tier moves to
@@ -1099,22 +847,16 @@ values): measured 20 to 120 ms on a loaded laptop.
   page change change nothing there and take the follow-up cost of a highlight
   change lower still; deferred.
 - **The diff dialog's step pickers list every step twice** and were not
-  measured; they would follow the timeline's row costs.
-- **Not measured, and why.** The steps-only and state-only share forms in the
-  first design (neither existed); groups, squashes and paused periods in the
-  first design; a real owner's capture and restore cost in Node (the page is
+  measured.
+- **Not measured, and why.** A real owner's capture and restore cost in Node (the page is
   synthetic); IndexedDB's own time and on-disk size in Node (the stand-in
   counts bytes and clones, the browser spec reads
   `navigator.storage.estimate()`); a saved state read back above 10,000 steps
   (the stand-in stops holding records past 10,000 so one process does not hold
   the history twice); Firefox and WebKit (the browser half runs in Chromium
-  only); frame times in a real page at 50,000 and 100,000 steps (the first
-  design's timeline already held the page for seconds a step at 10,000, so
-  larger figures would have measured the list; the graph is measured at 10,000
-  steps and 100 branches only); paint and composite time by name (Chromium's
-  `Performance.getMetrics` gives task, script, layout and style, so paint is
-  what remains, inferred, not traced); the analysis run with recording on
-  against bypassed (only the first run computed).
+  only); frame times in a real page at 50,000 and 100,000 steps; paint and
+  composite time by name; the analysis run with recording on against bypassed
+  (only the first run computed).
 - **A browser with no IndexedDB keeps no saved state**, and a saved record of
   another layout is listed, never opened.
 - **The analyses' owner names a part only for a run.** A step of

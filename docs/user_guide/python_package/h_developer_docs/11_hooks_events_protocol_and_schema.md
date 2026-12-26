@@ -64,12 +64,7 @@ notebook's hooks ({doc}`../../web_app/p_developer_docs/31_local_agent_connection
   viewer checks them with the action's schema and dispatches the action with
   origin `host` and the host's name (`python`, `jupyter`, `r`), so it takes
   the path a person's control takes and is one step of the history, labeled
-  as the notebook's. Schema 2's state commands -- `setColorBy`,
-  `setVisibility`, `highlight`, `clearHighlights`, `resetCamera`,
-  `setDataMapping`, `setGeneSet`, `setField` -- are gone: they are the
-  actions `color.by`, `cells.visibility.set`, `highlight.cells`,
-  `highlight.clear-all`, `camera.reset`, `mapping.set`, `gene-set.save` and
-  `field.push`.
+  as the notebook's.
 - `turn` and `turnLabel` name the notebook turn an action belongs to: both
   exact text (the turn's id and what it was asked to do) or both `null`
   outside a turn. `with viewer.turn("QC"):` (Python, ids `python-<12 hex>`)
@@ -635,4 +630,3 @@ Fix:
 |---|---|---|---|
 | by 2026-10-26 | The capability document's key set is fixed (`channel`, `commands`, `events`, later `schema`) | A viewer validates payloads against exact key sets, so a later capability arrives inside these lists | A new top-level key for each capability |
 | 2026-12-22 | The protocol's number is compared at the handshake, on both sides, and takes the place of the special cases for one old package each (`binaryCommands` among them) | A frame that changed closed the channel of whoever had an older package, at its first step; the lists cannot tell a changed key or word, and cannot say which side is older | Accepting an older package's frames; listing every frame's keys in the document |
-| by 2026-11-12 | The state commands of the earlier schema (`setColorBy` and the others) became actions and are no longer the protocol's: a `command_error` naming one is refused as any unknown command is, in Python and in R, and a `data_mapping` event names no request | A change of the viewer's state goes through the action catalog (above) | Two command sets for one change |

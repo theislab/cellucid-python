@@ -27,7 +27,7 @@ Start with the web app user guide landing page: {doc}`../index`.
 | Work on figure export | {doc}`12_figure_export_architecture` | {doc}`18_extension_point_add_export_renderer` |
 | Understand loading sources (local/remote/GitHub/Jupyter) | {doc}`09_data_loading_pipeline_and_caching` | {doc}`../b_data_loading/index` (user-facing view) |
 | Change how data is read, priced, kept or drawn (bytes, link, share, gene sample) | {doc}`20_read_path_architecture` | {doc}`19_subsampling_specification` → {doc}`09_data_loading_pipeline_and_caching` |
-| Find out why a subsystem is built the way it is (decisions, measurements, what was reverted) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`41_decisions_clones` | the reference page of the subsystem |
+| Find out why a subsystem is built the way it is (decisions, measurements, limits) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`41_decisions_clones` | the reference page of the subsystem |
 | Run the tests, or write one that holds on every runner | {doc}`14_testing_ci_and_release_process` | {doc}`38_decisions_testing_and_hosted_runners/index` |
 
 ---
@@ -52,8 +52,7 @@ Start with the web app user guide landing page: {doc}`../index`.
 - **Testing**: the commands, what CI runs, the rules of a contract test and
   of a browser spec, the fixed device every spec runs on, the drift guards.
 - **Decision records**: for each subsystem, what it does now, the dated
-  decisions behind it, the numbers measured, what was tried and taken out,
-  and what is still open.
+  decisions behind it, the numbers measured, and what is still open.
 - **Debugging**: how to capture minimal repro steps + the exact logs that help fix issues quickly.
 - **Extension points**: the safe, repeatable steps for adding a UI module, an action, a piece of state, an analysis mode, or an export renderer.
 
@@ -84,8 +83,8 @@ help, it probably belongs in the user guide rather than in this section.
 
 A reference page says what the code does and the rule it keeps. A decision
 record says why: every record has the same sections (what it does now,
-decisions and why, measurements that justify it, tried and reverted, known
-limits and open items, where the code and tests live). The records on the
+decisions and why, measurements that justify it, known limits and open
+items, where the code and tests live). The records on the
 history, the interface, figure export, analysis and testing open with **In
 force**: one line a rule, by topic, each linked to the dated row that made it.
 Look a rule up there first. History that would

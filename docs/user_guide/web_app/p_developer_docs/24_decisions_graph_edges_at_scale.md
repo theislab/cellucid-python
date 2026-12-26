@@ -4,8 +4,7 @@ This page answers: **"How does the web app turn a neighbor graph (`obsp`)
 into the edges a pane draws and the rows the k-NN tool expands through, at
 10M–50M cells and on a subsample, and why is it built that way?"** It records
 the current design, the decisions behind it with their dates, the
-measurements that justify them, what was tried and taken out, and what is
-still open. Update this page in the same change as the code it describes.
+measurements that justify them, and what is still open. Update this page in the same change as the code it describes.
 How the K shown edges reach the GPU is in
 {doc}`07_rendering_pipeline_webgl_and_performance_notes`; how a share's rows
 are chosen and priced is in {doc}`23_decisions_partial_reading`.
@@ -23,10 +22,6 @@ are chosen and priced is in {doc}`23_decisions_partial_reading`.
 - {doc}`20_read_path_architecture` (where the reader worker and the page
   meet) and {doc}`09_data_loading_pipeline_and_caching` (the long form of
   "Graphs and embeddings arrive finished").
-
-:::{note}
-This page describes the code as of 2026-10-30.
-:::
 
 ---
 
@@ -139,7 +134,6 @@ Paths are under `cellucid/assets/js/`.
 | 2026-10-29 | Hold only the forward adjacency: 8 B/edge + 4 B/cell | The edges in draw order (12 B/edge) and every cell's neighbor list (8 B/edge) were removed; at 50M × k = 15 the earlier layout needed 10.4 GB to build and 7.4 GB to hold | Any per-edge array beyond partners and strengths on either thread |
 | 2026-10-29 | The k-NN tool reads frontier rows from the file in the reader worker | No thread holds every cell's neighbor list; works for every format and source (`.h5ad` CSR/CSC/dense, Zarr, Loom, MuData, `.rds`, served stores, links, providers, subsamples) | A page-side neighbor index |
 | 2026-10-29 | A subsample's induced subgraph streams into the builder | On the full Human Lung Cell Atlas (2.3M cells, 102.9M stored entries), 1.3 GB was held before the build began | Gathering the induced subgraph first |
-| 2026-10-29 | 100M graphs: symmetry checked by exact per-cell counts plus a keyed 128-bit hash of (source, target, weight bits) summed order-independently in both directions (designed, not built) | A disk-backed build cannot afford the random access of the exact check; a false pass has probability 2^-128 | Holding 700M edges in RAM at 100M |
 | 2026-10-30 | Read a share's graph in **stored** order, by the cheaper of `rows` and `stream`, and build over ranks before relabeling | In open order, a uniform share was scattered through the file, so every slab spanned the whole graph and decoded its chunks again | Reading in open order; an extra builder that sorts lines |
 | 2026-10-30 | Keep the ordered, exact builder for shares too | An order-free builder (keyed pair-hash symmetry) was measured 3–4× slower per edge | The hash builder below 100M |
 | 2026-10-30 | Answer a k-NN frontier from the edges held when that is faster, by rates measured on the page | A 65,536-cell frontier took 1.7 s from a 10M-cell file but 0.18 s from 20M held edges | A fixed rule or size threshold |
@@ -155,7 +149,6 @@ Paths are under `cellucid/assets/js/`.
 | by 2026-11-12 | A same-dataset graph read again (a mapping step, other cells) keeps the person's Max edges; a publication's reset of it is for another dataset | The graph is the same dataset's, so the person's choice of Max edges still describes it | Resetting the limit at each read of the graph |
 | 2026-11-15 | Replacing or releasing the neighbor graph (a data-mapping step, a graph a computation made taking the stored one's place, other cells opened) redraws the scene only when something of the graph was on screen: edges that were drawn, or a k-NN gesture under way or awaiting its confirmation. `setShowConnectivity`, `clearEdgesV2` and `clearKnnEdges` of the viewer say so themselves (`rendering/viewer.js` `SELF_INVALIDATING_VIEWER_METHODS`) | The replacement turns the edges off, clears the edge layer and drops the k-NN tool's graph whether or not any of them shows anything, and each of those calls counted as a change of the picture: one whole frame of every cell for a graph that drew nothing. On the 561,947-cell dataset that frame held the page 250 to 680 ms in headless Chromium and 73 to 113 ms in WebKit, a stored graph mapped by hand and a computed one alike; nothing was uploaded or freed in it (no buffer or texture call over 1 MB, no WebGL call over 4 ms) | Counting every call that releases the graph as a change of the picture; slicing the edge buffers' upload and release across frames (they were not what the frame held: a pane's edge buffers are K × 40 bytes) |
 | 2026-10-30 (owner) | A share never costs more than a larger share or every cell, in any measure; a cost of about s/n (share s of n cells) is the target to work toward | Partial reading has to be a speed gain on every source | Share plans priced above the whole |
-| 2026-10-30 (owner) | Speed comes before memory, as long as memory is counted and explained | Placing a share's edges holds about 1.5× the edges' bytes for a faster, exact build | Trading speed for an unexplained memory saving |
 
 ## Measurements that justify it
 
@@ -163,22 +156,6 @@ All measurements were taken on a 16 GB Apple Silicon laptop shared with
 other work (±15% run to run). "Node" means the reader worker's handler run
 in Node on a local file; "browser" means the whole app in Chromium on the
 Metal GPU.
-
-**Forward adjacency (2026-10-29/30, synthetic k = 15 graphs).**
-
-| Case | Before | After |
-|---|---|---|
-| 50M cells, 349.7M edges, Zarr v3 sharded, browser edges step | not built ("Array buffer allocation failed") | 40.0 s, 250k shown; `'graph'` working set 2.9 GB |
-| 50M, Node build | refused (9.7 GB build over the allowance) | 36.3 s, payload 3.0 GB |
-| 10M `.h5ad` (69.9M edges), browser edges step | 16.4 s | 8.1 s |
-| 10M, reader worker peak / page peak (browser) | 6.6 GB / 2.5 GB | 3.0 GB / 1.2 GB |
-| 10M, Node payload / build garbage left | 1,479 MB / 1.3 GB | 600 MB / 0.2 GB |
-| 2M local, payload / peak reachable buffers | 296 MB / 434 MB | 120 MB / 259 MB |
-| Full HLCA (51.4M edges), Node build peak | 1.3 GB held before the build began | 0.99 GB peak |
-
-At 10M, the earlier "reader worker holds 5.1 GB, the model counts 2.1 GB"
-turned out to be uncollected build garbage, not a leak. After a forced
-collection, the worker holds what the model counts.
 
 **Edges at a share (Node, 2026-10-30; equal edges by both reads, checked
 against the induced subgraph computed from the stored arrays).**
@@ -219,15 +196,6 @@ page holds nothing more afterwards.
 | Whether the whole of a cell-major matrix reads no more than its rows is decided without pricing each row when every gap between two rows is shorter than a chunk of each array (`reader.js` `_readsNoMoreThanRows`) | a 2.5M-cell share | pricing each row cost 0.2 s |
 | Slabs of a graph read ahead (`reader/graphs.js` `_graphReadAhead`) | the full HLCA's graph over S3 with every request the link runs filled | 1.6 GB of slabs in flight, hence the cap to the decoded chunks' share of memory (`decodedBlocks`) |
 
-## Tried and reverted
-
-| What | When | Why it was taken out | What would have to change |
-|---|---|---|---|
-| Order-free edge builder (symmetry by a keyed 128-bit pair hash, lines in any order) | 2026-10-30 | 3–4× slower per edge than the ordered build plus relabel | Only the 100M disk-backed build needs it, where random access is impossible |
-| Unbounded slab read-ahead over a slow link | 2026-10-30 | The full HLCA's graph over S3 held 1.58 GB of slabs in flight | Now bounded by the decoded-chunk share (`_graphReadAhead`) |
-| Per-line JavaScript array and comparator sort for unsorted lines | 2026-10-30 | 1.5 s of a 2.5M-cell share's 20 s | Replaced by typed scratch sorting (`lineSorter`); lines of a share now ascend anyway |
-| Builder keeping its capacity arrays until it returned | 2026-10-30 | Held them beside the placed arrays (HLCA: 1,085 MB of buffers against 778 MB counted) | `createGraphCheck` now hands its arrays over and keeps none (not re-measured on HLCA) |
-
 ## Known limits and open items
 
 - **Edge count.** Edge positions are `uint32`, so a graph above 2^32 − 1
@@ -237,26 +205,16 @@ page holds nothing more afterwards.
 - **100M cells × k = 15 is designed, not built.** That is 700M edges: 5.6 GB
   of forward adjacency next to the points, more than a 16 GB machine holds.
   The design: stream the build to an origin-private file, check symmetry with
-  counts plus the hash above, and select the shown edges in the worker.
+  exact counts a cell and a keyed 128-bit hash of each pair, summed in both
+  directions in any order (a disk-backed build cannot afford the exact
+  check's random access), and select the shown edges in the worker.
 - **Half shares on fast links.** A uniform 50% share streams every cell's
   bytes and then places its edges on its cells after the last line (the
   relabel); every cell's build overlaps decoding. With the counting moved
   into the build, typed walks and one walk where memory allows, a 5M-cell
   local `.h5ad`'s 2.5M share took 2.08–2.11 s against every cell's
-  2.03–2.05 s (before: 2.2–2.5 s against 1.95–2.0 s; 10M before: 3.8 s
-  against 3.3 s). Placing the edges overlapped with the stream is not
+  2.03–2.05 s. Placing the edges overlapped with the stream is not
   built.
-- **HLCA over S3.** On 2026-10-29, every cell's edges took 172 s as about
-  2,300 small requests. With stored-order reads, which make fewer and larger
-  requests, they took 252–296 s: S3 delivers per connection, so only about 7
-  of 42 connections were busy. With request splitting over every connection,
-  a re-run took 219 s. The 172 s target is not yet shown again, and the HLCA
-  share runs have not been redone on the final code. See
-  {doc}`22_decisions_link_model_and_request_planning`.
-- **50M reader worker memory.** After collection it holds 2.34 GB against
-  0.6 GB counted. The edges are not the cause (the build keeps 2 MB once the
-  payload has moved); the gene index built ahead is. See
-  {doc}`27_decisions_memory_model`.
 - **50M publication.** Main-thread long tasks of 1.2–2.8 s at the edges step
   (block sources, prefix and first count slices, plus the harness's forced
   collection).

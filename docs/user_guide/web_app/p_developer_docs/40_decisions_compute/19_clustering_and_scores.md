@@ -869,7 +869,7 @@ What it found on Suo:
 
 - **Parts, not a smaller context alone.** The context of a cell is K floats sorted, K slots and 2 (K + 1) counters;
   narrowing its types would save at most a quarter, and on handed-over buffers every member's arena then held the whole
-  arena, its context included (known regressions, "on handed-over buffers every worker holds the whole arena"), so the
+  arena, its context included, so the
   count grew with the members: 6.40 GiB at Suo on 7 workers. Taking the cells in parts bounds it on both transports.
 - **The part's rule follows the stream, not the room.** The planner (`kernel-run.js` `planFor`) chooses workers by
   the room and does not know a program's parts, and a program's shape does not know its transport or members. A rule
@@ -1550,8 +1550,6 @@ object); the host replaces it with the same content.
 
 - The plots take the person's newest dendrogram of a field over the file's; scanpy reading the saved copy takes the
   one under `dendrogram_<groupby>`.
-- The dot plot's own clustering of thousands of groups (no dendrogram) holds the page's thread for most of a second
-  (878.7 ms at 3,000 groups × 300 genes): older, on the known-regressions list.
 - A record that cannot be read or drawn is `unreadable` as a whole: which flaw it has is in the words only, and
   `dendrogram-order-contract` still matches those by fragments.
 

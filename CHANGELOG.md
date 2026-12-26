@@ -38,6 +38,12 @@ have it with their next release.
   9.4 MB") under a full bar. Its bar, speed and time left are of the download under
   way now; the Dataset box still says everything that was read.
 
+### Python
+
+- **An embedding stored as a data frame can be named as you start a viewer.** An
+  `X_umap` written from R as a table was refused in `embedding_defaults`, `latent_key`
+  and, for a vector field on it, `vector_field_default`, though the app opens on it.
+
 ## [0.9.10]
 <!-- CELLUCID_VERSION -->
 

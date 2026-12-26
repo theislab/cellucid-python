@@ -445,7 +445,6 @@ reader of this page needs, in short (2026-11-15 unless the row says 2026-11-17):
 | (2026-11-17) The part of `views` a step read is that the view it acted in is there, not that view's entry | A computed UMAP that became the view (Show when done) marked the gene selection, PCA and neighbors computed on the visible cells out of date ("Views changed"), and the UMAP "input changed" | Comparing the view's whole entry |
 | (2026-11-17) A step of `compute.*` reads the `target` part of `expression`, recorded only when the plan's values normalise | Turning normalize or log1p on or off changes no Prepare result; another target does | The whole expression value as an input of every Compute step |
 | (2026-11-17) An outcome's arrays omit `modality` for the dataset's own element | Every recorded outcome and reader keeps its shape | `modality: null` everywhere |
-| (2026-11-17) `analysis.open` is at version 3; versions 1 and 2 upgrade unchanged (superseded on 2026-12-20: a step of versions 1 and 2 is shown, never replayed; {doc}`../33_decisions_actions_domains_and_history`) | Its row names follow the families that have a method | A new action a family |
 | (2026-12-23) A list and a sentence name a field as the page does; a step keeps the dataset's key | A person who renamed `leiden` to "My clusters" found "My clusters" in every list of the panel but Compute's, and a refusal there named a field the page no longer shows | The new name in a recipe: a rename would make every result another one |
 
 #### The `computed` domain

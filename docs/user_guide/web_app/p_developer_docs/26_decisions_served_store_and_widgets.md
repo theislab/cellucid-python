@@ -175,7 +175,6 @@ same change as the code it describes.
 | 2026-10-30 | Python widget: answers on a thread pool, batched, rate-bounded | One 2.74 s answer blocked the opening's 560 requests; Jupyter drops messages past 1,000 a second | Answering in order on the kernel thread |
 | 2026-10-30 | One pass size for every gene-major pass: `PASS_ENTRIES` in `prepare_data/_gene_major.py`, sized so a step's temporaries (about 40 B a value) take a 64th of physical memory (6.7M values on 16 GB), imported by `_served_store.py`; one `usable_memory_bytes()` (`_scratch.py`), and in R one `.usable_memory_bytes()` (`R/native.R`) for the default cache and the backed passes | The served store used 2^23 and the layout 2^22 with no reason; layout time is flat from 2^20 to 2^24 at 3M × 10 (0.66–0.69 s) and the bytes are identical | Two constants for one concept |
 | 2026-10-30 | R backed matrices (BPCells, DelayedArray) stay on disk: one counting pass, then placing passes of at most ¼ of physical memory, 64-bit positions | The old path joined every block into one double `dgCMatrix` (12–24 B a value, int32 pointers) | The 2^31 − 1 value cap; a dgCMatrix of the whole matrix |
-| 2026-10-30 | Speed and less download outrank memory, as long as memory is counted and bounded | Project decision | Trading speed for memory that is already explained |
 | 2026-10-30 | App timings are taken on a real GPU only | SwiftShader holds the main thread on synchronous GL calls | Timing on a software rasterizer |
 | by 2026-10-21 | A refused request's declared body is drained, for a bounded time, before its socket closes (`_server_base.py`) | A socket closed with received bytes unread is reset, and the client saw a dropped connection (on Windows, WinError 10053) instead of the status it was sent | Closing a refused request's socket at once |
 | by 2026-10-26 | Stopping a server shuts down every connection still open, not only the listening socket (`server_close`) | Each kept-alive connection stayed answered by its handler thread: a server started next on the same port had the page read the stopped server's dataset documents over the kept connections, and each idle thread lived until its timeout | Closing the listening socket alone |
@@ -219,38 +218,14 @@ per cell, 2026-10-30, unless stated. R timings taken with
 
 **A gene asked during the layout, measured in process (no browser):**
 
-| | Before | After |
-|---|---|---|
-| R layout alone | 6.8 s (one thread) | 7.56 s (1 thread) → 1.15 s (8) / 1.19 s (10) |
-| R first gene during layout | 2.66–2.98 s | 0.64 s (layout at 0%); same chunk next 0 ms; others 0.22–0.30 s |
-| R 100 genes during layout | 4.9 s | 1.91 s (to the layout's end, 3.10 s) |
-| R written block (`cellucid_prepare()`) | 4.73 s (1 thread) | 1.05 s (10 threads), same bytes |
-| Python first gene during layout | 2.02–2.20 s | 0.13 s; later ones 0.13–0.26 s |
-| Python 100 genes during layout | (layout already over) | 2.06 s (to the layout's end, 2.59 s) |
-
-At 2M × 10 (light load), the R widget through a real IRkernel took 450 small
-requests from 1.12 s (round-trip median 629 ms) to 0.26 s (262 ms). Moving
-1M cells' embedding and obs (18.9 MB) went from 0.41 to 0.17 s.
-
-**In Chromium on Metal, gene 1 asked right after the first picture (one run
-each):**
-
-| Path | First picture | Gene 1 / next | 100 genes |
-|---|---|---|---|
-| Python `serve_anndata`, earlier run | 2.58 s | 120 / 96–131 ms | 0.38 s |
-| Python `serve_anndata`, this design | 2.60 s | 0.87 s (during layout) / 67–69 ms | 0.22 s |
-| R `cellucid_serve`, earlier run | 2.30 s | 1.49 s / 78–101 ms | 1.46 s |
-| R `cellucid_serve`, this design | 1.84 s (983,040 cells) | 1.03 s / 113–483 ms | 0.48 s |
-| Python widget, earlier run | 6.09 s (3.18M) | 80 / 53 ms | 0.65 s |
-| Python widget, this design | 4.91 s (2.29M); every cell 8.81 s | 97 / 72 ms | 1.90 s |
-| R widget, earlier run | 11.96 s (2.46M); every cell 26.2 s | 72 / 46 ms | 0.59 s |
-| R widget, this design | 12.87 s (1.64M); every cell 21.45 s | 79 / 92 ms | 0.53 s |
-
-The R widget's opening round-trip median went from 974 to 708 ms (Python:
-176 ms). Earlier widget figures (100 genes 5.8 s in Python and 7.7 s in R,
-22.5 s and 42 s to every cell, a 30× gap to HTTP) were measured on
-SwiftShader and do not describe the app. On Metal, before the widget fixes,
-100 genes took 0.62 s in the Python widget and 2.13 s in the R widget.
+| | Time |
+|---|---|
+| R layout alone | 7.56 s (1 thread), 1.15 s (8), 1.19 s (10) |
+| R first gene during layout | 0.64 s (layout at 0%); same chunk next 0 ms; others 0.22–0.30 s |
+| R 100 genes during layout | 1.91 s (to the layout's end, 3.10 s) |
+| R written block (`cellucid_prepare()`) | 1.05 s (10 threads), the same bytes as 1 thread |
+| Python first gene during layout | 0.13 s; later ones 0.13–0.26 s |
+| Python 100 genes during layout | 2.06 s (to the layout's end, 2.59 s) |
 
 **R backed matrices:**
 
@@ -312,26 +287,10 @@ isolated. Playwright's Firefox never starts a page under the code cache
 
 ## Tried and reverted
 
-- **A second pass per chunk during the layout (R, before 2026-10-30).**
-  Each asked chunk was made by a single-threaded pass over every cell beside
-  the layout, 1.3–2.98 s per gene. It was replaced by progress sharing.
-- **Waiting by one comparison (R, 2026-10-30).** An interim rule compared
-  one pass with the layout's rest, so a burst paid one pass per gene
-  (100 genes 4.9 s). It was replaced by the two-condition rule.
 - **Making the rest in output order (R, an early form of the shared layout).** A
   pass over each segment's rest in output order touched random columns, with
   two cache misses per cell: 0.2–0.3 s per chunk at 10M on ten threads. The
   scan in stored order is about 10× cheaper and replaced it.
-- **Python `entries_now` ignoring progress.** It laid the chunk's genes out
-  over every row block, so a request took as long as the layout itself
-  (0.42 s per gene at 2M; 2.0–2.2 s at 10M). It was replaced by copying what
-  was placed plus `_scanned`.
-- **Base64 bodies in the R widget.** These took 17.6 ms per MiB on R's
-  thread; binary buffers take 0.3 ms. One message per request was replaced
-  by the two-message window. Earlier versions of both widgets also put a
-  two-batch gate in the front end, which was removed.
-- **jsonlite's writer for the R widget's answers.** It walked each
-  answer's list; one pass in `.widget_answers_json()` replaced it.
 - **A block of genes per gene read (R, until 2026-11-01).** A served store
   made, for each gene read, a block of the genes around it and kept the
   blocks within `cache_bytes`. Genes read across a matrix larger than the
@@ -339,10 +298,6 @@ isolated. Playwright's Firefox never starts a page under the code cache
   cell, 80 ms a gene, against 1 ms once the matrix is laid out. It was
   replaced by laying the matrix out once, in the background
   (`.laid_out_arrays()`), as Python's served store does.
-- **Joining backed blocks into a dgCMatrix (R).** `.in_memory_matrix()` was
-  replaced by `.readable_matrix` and `cellucid-r/R/backed-matrix.R`.
-  Python's dask sparse `X` is now decoded by row blocks into scratch instead
-  of `.compute()`d whole.
 - **To try progress sharing differently:** byte identity must hold. The
   randomized stress test (262 blocks at random moments, 6 thread counts,
   both kinds) compares each block with the transpose.
@@ -372,19 +327,6 @@ isolated. Playwright's Firefox never starts a page under the code cache
   viewer waits; a call that would wait on the viewer says so at once.
   Jupyter Server drops kernel messages beyond 1,000 a second over 3 s (comm
   messages count): a real platform limit, which is why answers are batched.
-- **The R widget's opening is slower than Python's** (first picture 12.9
-  against 4.9 s at 10M; round-trip median 708 against 176 ms). The Python
-  widget's 100 genes are bound by the notebook page's relay (0.62–0.67 s
-  against 0.18 s over HTTP). In the latest single run the Python widget's
-  100 genes and DE read (1.90 s, 0.86 s) were slower than in the earlier run
-  (0.65 s, 0.33 s). This is not yet explained and needs repeated runs.
-- The 10M browser rows are single runs, and the 10M rows were taken before
-  the request's scan in stored order replaced the pass in priority order
-  (that change measured only at 2M and 4M: one chunk from a parked 4M × 10
-  layout 0.20–0.30 s before, 33–38 ms at `-O0`, 9 ms at `-O2`). The 10M run
-  of the final design (R direct, served and widget at `-O0` and `-O2`;
-  Python direct and served) has not been taken yet: re-measure before citing
-  the 10M rows as the final design's.
 - The thread start and join code in `cellucid-r/src/chunks.c` (`run_tasks`)
   is a fourth copy beside two in `src/backed.c` and one in `src/deflate.c`;
   one helper in `src/gene_major.h` for all of them is open work.

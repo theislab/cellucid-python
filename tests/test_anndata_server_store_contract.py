@@ -320,6 +320,31 @@ def test_a_default_vector_field_must_be_drawn_on_an_embedding_shown_at_open() ->
     assert shown["vectorFieldDefault"] == "drift"
 
 
+@pytest.mark.parametrize("where", ["object", "h5ad", "zarr"])
+def test_a_data_frame_of_numbers_named_as_an_embedding_is_a_launch_choice_like_an_array(tmp_path: Path, where: str) -> None:
+    """An R data frame of coordinates is stored as a table, and the web app opens on it as on an array
+    (``obsmEntries``): what a launch names is held to the same rule."""
+    adata = _adata()
+    for key in ("X_umap", "velocity_umap"):
+        adata.obsm[key] = pd.DataFrame(adata.obsm[key], index=adata.obs_names, columns=[f"{key}_1", f"{key}_2"])
+    # Named quantities, and a table that is not all numbers: neither is opened on.
+    adata.obsm["fates"] = adata.obsm["X_umap"].copy()
+    adata.obsm["X_tsne"] = adata.obsm["X_umap"].assign(cluster=pd.Categorical(["a", "b"] * 6))
+    data: object = adata
+    if where != "object":
+        data = tmp_path / f"frames.{where}"
+        (adata.write_h5ad if where == "h5ad" else adata.write_zarr)(data)
+
+    with _serving(
+        data, embedding_defaults={"2d": "X_umap"}, vector_field_default="velocity"
+    ) as (_server, host, port):
+        defaults = _json(host, port, "/_cellucid/datasets")["datasets"][0]["anndata"]["defaults"]
+    assert defaults == {"embedding2d": {"key": "X_umap", "columns": [0, 1]}, "vectorFieldDefault": "velocity"}
+    for table in ("fates", "X_tsne"):
+        with refused("argument-matrix-shape"), _serving(data, embedding_defaults={"2d": table}):
+            pass
+
+
 def test_a_gene_id_column_is_looked_up_on_the_axis_of_the_chosen_matrix() -> None:
     adata = _adata()
     adata.raw = ad.AnnData(

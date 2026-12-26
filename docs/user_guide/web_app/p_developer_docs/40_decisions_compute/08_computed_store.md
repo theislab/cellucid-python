@@ -448,69 +448,6 @@ the page this way at every redraw of a large dataset.
   a dataset makes its results' folder before anything is computed. The folder
   is empty until a result is written; the store removes it when the dataset
   closes, and the idle collection removes an empty folder nobody holds.
-- **Converted R objects and MatrixMarket folders kept in a browser are
-  converted again once** after this change, and kept gene indexes rebuilt
-  once: the element writer and the views their code stamps cover changed
-  (the decoder record's module is in the gene index's fingerprint as well).
-- **Kept data made again during wave 1, said once here.** Each change below
-  moved a code fingerprint, so this browser removed what it kept under the old
-  one and made it again from its recipe or its source the next time it was
-  needed (there are no users; no migration):
-  - converted stores and gene indexes: the canonical entry's
-    one home and its key sort, the row rule, det-math's sweep of the reader and
-    the formats, the names rule and the reserved names, the record array and
-    data frame leaves of the element writer, the reader's radix orders;
-  - stores converted from R objects and MatrixMarket folders: their
-    transcoders' refusals removed;
-  - computed results (`computed`): the slot table joining the layout's closure,
-    the names rule, the element writer's leaves, the one rule of a modality's
-    element on the cells;
-  - UMAP results (`compute:umap`): its kernel's `widths`, the eigen solver, the
-    latent copy step; neighbors results (`compute:neighbors`): the latent copy
-    step; QC metrics, gene selection and PCA (and `matrix-totals`' chains): the
-    gene-run rule of the pass programs; QC flags: its flag column's type.
-
-  Later in the wave the same happened once more for each of these:
-  - converted stores: scater's reducedDim names read through the shared table
-    (`sce.js` is in the `store` closure), the matrix pass's lookups and the
-    exports narrowed to what is imported;
-  - gene indexes: the matrix pass's lookups, the reader's shared work,
-    the exports narrowed;
-  - computed results (`computed`): the arena held by the gang's workers alone,
-    the exports narrowed;
-  - every `compute:` kind: det-math's code under the analyses, each kernel's
-    `examples` (a program's or a kernel's examples are part of the source its
-    fingerprint reads), the kernels' coded refusals; QC metrics, gene selection
-    and PCA: the pass programs' one block form, the flavour table (gene
-    selection and every kernel that imports `counts.js`), the programs'
-    declarations of their scratch, sends and reads, the arrays no phase makes;
-    PCA: its values made in place, its QR and eigen work in scratch, the fold;
-    QC flags: one map of its metrics to QC metrics' roles.
-
-  And once more before the wave's end:
-  - converted stores and gene indexes: the reader's work nobody waits for and a
-    kept index written in pieces, a local file's rate from every decoder, one
-    function for an element's group, the reader's intake counted where it is
-    spent, and the members and exports only Node contract tests reached
-    deleted;
-  - computed results (`computed`): one function for an element's group, the
-    exports deleted;
-  - QC metrics, gene selection and PCA: their work stated over the genes that
-    hold an entry, and the fold's units reading their ranges as numbers.
-
-#### Kept data made again once
-
-- every computed result, with the code of its values in what it is filed under
-  (the `computed` fingerprint moved);
-- `neighbors`, `palantir-diffmap`, `palantir` and `gene-trends`, with the
-  adaptive kernel at distance 0 and the example inputs (their code
-  fingerprints moved; {ref}`compute-record-after-trajectory`);
-- `diffmap`, `dpt`, `paga`, `palantir`, `palantir-diffmap` and `umap`, with
-  the single homes of {doc}`01_methods_and_registry` (the same values);
-- converted stores and gene indexes, with the null element's rule
-  ({doc}`09_mounted_view_and_reads`; the reader's code is in their closures).
-  No computed result's fingerprint moved with it, nor with `openOriginalsOf`'s
-  last callers.
 
 #### The history's arrays in storage, and the pushes
 

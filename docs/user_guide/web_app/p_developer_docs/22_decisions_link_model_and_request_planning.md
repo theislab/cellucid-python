@@ -1227,10 +1227,7 @@ reader thread). Suo is 562k cells × 8,192 genes.
 | Leaves of one task together (`indexBurst`) | 100 Loom genes over 150 ms / 5 MB/s | 11.1 → 7.8 s for every cell, 2.1 → 1.6 s at 1% |
 | Stored bytes without the leaves | the 2.3M-cell lung atlas on CELLxGENE (`X` CSR, 470,000 gzip chunks of `indices`, 235,000 of `data`), Chromium | all 12,382 leaves of both, 2 KB each and 850 KB apart, one request each, before its first gene could start: 11,706 requests in the first 10 minutes → none |
 | Shard indexes on a web host | anndata's automatic shards (about 11.5M values) | a matrix of 4 billion values has some 350 shards: one request, not 350 |
-| Background coalescing | atlas-shaped file over 150 ms / 50 MB/s (24 connections), 20% blocks | first gene 10.6 → 6.9 s, 1,617 → 1,013 requests (more bytes, fewer round trips) |
 | S3 mirrors | `.h5ad` export of 21,285 scattered cells of CELLxGENE's HLCA core (Node, the app's reader, six connections a host) | 4 hosts 493 s, 7 hosts 383 s; read as one stream of parts (`readMatrixRows`) 271 s, every connection busy throughout |
-| Mirrors and stored bytes together | the lung atlas's first gene over about 2 MB/s and 0.3–1 s to S3 (Node, six connections a host) | in its first 90 s, 34 → 135 MB with mirrors alone; with both changes, in its first 120 s, 2,500 requests of index nodes (12 MB, none of the matrix) → 940 requests and 200 MB of the matrix, the link's full rate |
-| Varying link | Node, 10M CSR `.h5ad`, cycling 20 ms/50 MB/s, 300 ms/1 MB/s and a 4 s stall, 2026-10-30 | every cell 42.6 s / 393 MB; 1% uniform 31.9 s / 393 MB; 10% blocks 2.4 s / 64 MB; nothing failed |
 | HDF5 string heaps loaded as parts arrive (`formats/hdf5/nodes.js`) | a CSR `.h5ad`'s obs index of strings, 1% uniform | each part's collections loaded as they arrived 85.8 s at 10M over 150 ms HTTP/1.1 (2,067 requests) and 71.8 s at 100M over 20 ms HTTP/2; one union after every part 68.8 s and 87.7 s (a barrier: the link idle while every reference arrived); batches of a round of the link's concurrent requests 80.2 s and 87.1 s; with the room rule (`whenRoom`: load while the link has a slot, gather what arrives while requests queue) 77.0 s at 10M against 84.6 s without the gathering (the Tried and reverted rows below) |
 | Local file prior | 1% of 40,000 cells, every gene | 4,004 reads in 270 ms → 534 reads in 150 ms with the disk priced at no less than its prior |
 | First head read (`HEAD_BYTES`, 512 KiB) | Suo `.h5ad` (5,103 genes), every link measured | its opening reads 416 KB of metadata, all inside the head; 512 KiB transfer in less than the round trip another read would cost (the slowest link, 150 ms at 5 MB/s, carries 750 KB per round trip) |
@@ -1238,22 +1235,6 @@ reader thread). Suo is 562k cells × 8,192 genes.
 | Small reads of a local file | a gene's counted entries (a few hundred bytes); a local `.zarr.zip`'s opening reads; Node | they measured a disk at 141 MB/s and the archive's opening reads at 62.7 KB/ms, under the read-ahead line; a 2,000-cell share was sampled at 100-200 cells before the local prior was floored (the same case as the 4,004 → 534 reads above) |
 | Surplus of a heap collection | a collection read in merged requests of 17-40 MB of reference chunks, dropped from a 64 MiB surplus 1.4-2.6 s before its references were decoded | 86 MB of a 10M-cell file's names fetched twice; a 1% share of a 1.2M-cell category column read 126.3 MB against 124.5 MB for every cell (why a running read pins its requests) |
 | A file on seven S3 addresses (six connections each) | HTTP/1.1, 235 ms; requests dispatched at the streams (100) wait in the browser for one of 42 connections | measured from dispatch they looked like 0.6-1.3 s round trips and a multiplexing host, and Genes read for at 100% was priced about 10× too high; the link meter measures at the connection |
-
-**The reader against an earlier revision** (`scripts/benchmark-anndata.mjs`
-on Suo, and the same calls against `cellucid serve` on the same machine),
-before → now:
-
-| Store and link | Step | Before | Now |
-|---|---|---|---|
-| CSR `.h5ad`, `cellucid serve` on localhost, a gene chosen 3 s after opening | first gene / 100 genes | 1,322 / 574 ms | 3 / 22 ms |
-| CSR `.h5ad`, 20 ms / 100 MB/s | 99 genes / 1,000 cells | 682 / 4,448 ms | 13 / 1,902 ms |
-| CSR `.h5ad`, 80 ms / 50 MB/s | 1,000 cells | 16.7 s | 7.1 s |
-| Cellucid-ready Zarr folder, 80 ms / 50 MB/s, HTTP/2 host | 99 genes / 1,000 cells | 1.13 / 21.7 s | 0.29 / 3.7 s |
-| Cellucid-ready Zarr folder, 150 ms / 5 MB/s, HTTP/2 host | 99 genes / 1,000 cells | 2.3 / 43.6 s | 1.2 / 25.5 s |
-| Cellucid-ready `.h5ad`, 80 ms / 50 MB/s, HTTP/2 host | 99 genes | 1.08 s | 0.33 s |
-
-Over an HTTP/1.1 host a Zarr folder stays where six requests at a time put
-it (1,000 cells: 22 s at 80 ms).
 
 ### Zarr folders and archives
 
@@ -1267,39 +1248,6 @@ it (1,000 cells: 22 s at 80 ms).
 | Sorting a listed folder: every path at once → a directory at a time | 38,356 files, two directories of 18,678 (Node, AMD EPYC 9745, six runs) | one block of 96 to 289 ms → the longest 13 to 19 ms, the same order |
 | Listing a dropped Zarr folder with calls in flight at once (`data/local-folder.js`) | 22,000-file and 6,272-file Zarr folders | WebKit answers each file on a background thread, so its listing takes about 0.73 of the time; Chromium's file system answers one call at a time however many are asked (its directory handles are the faster way, read where a drop gives one: {doc}`23_decisions_partial_reading`); Firefox answers a file in microseconds, with nothing to overlap |
 | Node against a browser | `File` from `fs.openAsBlob`, which opens and reads a file on the reading thread (about 0.35 ms per file) | a folder's 1,580 chunk files of one cell-row read cost about half a second more than the same bytes in one `.zarr.zip` (1,000 cells: 1.34 s against 0.72 s); in Chromium the browser reads files off the worker's thread |
-
-**Zarr stores in a browser** (a Chromium worker, Playwright, headless; the
-same calls as `scripts/benchmark-anndata.mjs`, best of three, Apple M1 Pro,
-files in the page cache), on Suo written by `cellucid.prepare()` (Zarr v2
-zlib 6, v3 gzip 6, v3 sharded, and v2 with 4 KB chunks, 25,260 files) and by
-anndata (Zarr v2 Blosc-LZ4, v3 Zstandard, CSR float64), whole runs in
-milliseconds, before → now:
-
-| Store | Total | 1,000 cells | Graph | Embedding (24 columns) |
-|---|---|---|---|---|
-| `.h5ad` (for comparison) | 1,424 → 1,195 | 490 → 485 | 657 → 425 | 59 → 63 |
-| Cellucid-ready `.zarr.zip` | 1,576 → 1,165 | 596 → 526 | 611 → 343 | 138 → 78 |
-| Cellucid-ready folder, Zarr v2 | 1,236 → 1,082 | 551 → 581 | 440 → 255 | 69 → 59 |
-| Cellucid-ready folder, Zarr v3 | 1,197 → 1,027 | 530 → 514 | 410 → 261 | 71 → 52 |
-| Cellucid-ready folder, Zarr v3 sharded | 1,308 → 996 | 590 → 488 | 420 → 286 | 71 → 51 |
-| Cellucid-ready folder, 4 KB chunks | 4,366 → 3,955 | 3,528 → 3,349 | 482 → 272 | 76 → 57 |
-| anndata `.zarr.zip` | 2,220 → 1,780 | 246 → 174 | 551 → 282 | 174 → 141 |
-| anndata folder, Zarr v2 | 1,894 → 1,670 | 138 → 138 | 474 → 257 | 85 → 105 |
-| anndata folder, Zarr v3 | 2,460 → 2,149 | 229 → 232 | 555 → 357 | 110 → 123 |
-
-(The graph and the `.h5ad` row also move with changes to the reader outside
-`formats/zarr` made in the same release.) A Cellucid-ready folder is faster
-in total than the same data as `.h5ad` or `.zarr.zip` in a browser, and
-within 1.2× of the faster of the two at every step that takes more than a
-few milliseconds, except the first obs field (39 ms against 19 ms from the
-`.h5ad`; about 34 ms from the `.zarr.zip`, mostly starting the decode
-workers). A folder of 25,260 files of 4 KB stays bound by the file count:
-1,000 cells take 3.3 s against 0.5 s, the cost of opening every file plus
-decoding chunks too small to send to a decode worker on the reader thread.
-An anndata store's gene index, built in the background from the moment the
-folder opens (it was not, whenever the folder's link had been mis-measured),
-makes the first obs field read meanwhile take 39–55 ms instead of 19 ms,
-while the index competes for the reader thread.
 
 ### Requests to a web host
 
@@ -1331,14 +1279,12 @@ while the index competes for the reader thread.
 | What | Conditions | Result |
 |---|---|---|
 | Held pieces | dense `.h5ad`, 100 genes read after a few others, 150 ms / 5 MB/s HTTP/1.1, 2026-10-28 | 208 → 22 requests, 6.09 → 2.92 s (floor 3.01 s), fetching 4% of the bytes again |
-| A dataset opened again in a new worker | atlas-shaped CSR `.h5ad` over 150 ms / 50 MB/s, re-opening at 10% after 5% blocks | 1.1 s and 12 requests before, none now; its first gene 6.0 s / 81 MB before, 2.7 s / 34 MB now |
 | The byte cache on the page's thread, and in its worker | Suo (561,947 cells, a Zarr folder on a web host 40 ms away at 12.5 MB/s), 2026-12-21: opened whole, then half of its cells by cell type, then whole again, each in a new reader worker | on the page's thread the first reopening fetched the 10 objects of its cell types again (Chromium 18 of 18 runs, the page's long tasks of 140 to 480 ms over its asks; Firefox 8 to 10 of them in 3 of 3; WebKit 3 of 3), 72 to 80 requests in all; in the worker nothing in Chromium (12 of 12) and Firefox (3 of 3), 64 requests; in WebKit the same 10 (9 of 9) while a reader waited one round trip. With the wait a host is allowed, on the built page: nothing in WebKit (16 of 16), Chromium (5 of 5) and Firefox (5 of 5), 64 requests |
 | A message between two workers while the page's thread is held 600 ms | a `MessageChannel` each end of which the page handed one worker, asked every 5 ms, 2026-12-21 | longest answer: Chromium 0 ms, Firefox 2 ms, WebKit 599 ms; to a worker started by the asking worker, through its own `postMessage`: 0, 1 and 1 ms |
 | A request a worker sends while the page's thread is held (550 ms left) | loopback host, three runs an engine, 2026-12-21 | reached the host after 1 to 2 ms in Chromium, 1 to 4 ms in Firefox (its answer reached the worker once the page was free), 550 ms in WebKit; an empty blob of the worker's own came back after 2 to 3 ms in Chromium, 550 ms in Firefox and WebKit, and in at most 1 ms at rest in each |
 | A range read by a worker while the page's thread is held | the app's byte reader on a loopback host, its silence allowed 1 s, WebKit, six runs a hold, 2026-12-22 | requests the worker made at holds of 1.15, 1.5 and 3 s: 2 in every run with the silence counted by the worker's timer alone, of which the host saw both in 0, 3 and 2 of 6; 1 in every run with the echo. A range the host never answered, asked for on the free page after, was asked again after 1.01 s (1.02 at most) with the echo; by the timer alone after 1.01 to 1.02 s, and 2.14 s after the hold of 3 s, whose length the link had taken for the host's |
 | Kept parts lost on close | Firefox under load, a tab closed the moment its reads ended | one range in about one close in twelve is fetched again next visit |
 | Kept ranges in order | a first visit whose analyses read 200,000 ranges | opens again in about a second |
-| Revisits from kept parts | Chromium, CELLxGENE atlases (HLCA core, full HLCA, 11.4M embryo), 2026-10-30 | open + whole map: 0 requests beyond the version check |
 | An opening's measure | HLCA | the opening measured 244 ms and about 640 KB/s (small reads, mostly a round trip each); its gene reads then ran at 1.5–3.4 MB/s, so the gene-time auto-fit sized from the opening's lower bound opened two to three times fewer cells than the link reads within its target |
 | A first visit's link | an 11.4M-cell CELLxGENE atlas, S3 | 1 MB/s at its first resolve and 11.5 MB/s on its first gene: until the link is measured the page's own downlink (`pageDownlinkBytesPerMs`) stands in for the rate |
 | A revisit priced from the first requests | GEO | a revisit priced from one cold `HEAD` and one `GET` (376 ms with the connection's set-up in it) read GEO at a third of its rate; round trips are compared like with like (`warmLatencyMs`) |
@@ -1348,11 +1294,9 @@ while the index competes for the reader thread.
 | Loopback opening under load | the same stores and host, Chromium, 2026-10-31, ten CPU-bound processes running beside the browser, each opening right after a run of the code before the change | 5 of 6 openings priced the first gene far past its time: Zarr: a slowed metadata read counted as filling the link at 100-1,546 B/ms (`bandwidthMeasured`); `.h5ad`: 13,067 B/ms the same way, or a round trip under load of 863 ms (shortest 10.6 ms); first gene for 19,779-1,947,096 of 10M cells. None at rest (6 of 6 the same hour). Priced as this machine at rest: every cell's first gene, sums exact, in 10 of 10 openings alternating with runs of the code before the change (4 of them with four CPU-bound processes beside) and in 9 of 10 with ten (5 of which measured 174-2,304 B/ms from a slowed read); the tenth measured even its shortest round trip at 900 ms ({doc}`23_decisions_partial_reading`, Known limits) |
 | Small answers that waited, taken for the link | the CELLxGENE Suo atlas (589,390 cells, 7.2 GB, gzip) by link, 100 Mbit/s and 20 ms, Chromium on two CPUs, 2026-12-23, seven visits, turn about | about 40 chunk-index leaves of 2,096 bytes ended together once the reader's thread was free, 240 ms after they were asked for, and filled the window: the link read at 318, 12,201 and 687 B/ms, a QC pass foretold at 2 h 42 min, 5 min 0 s and 1 h 15 min. With `ONE_FLIGHT_BYTES`: 11,941, 12,161, 12,291 and 12,227 B/ms, 5 min 0 s to 5 min 25 s. On eight CPUs the pass took 5 min 37 s |
 
-The time floor every read is judged against (`cellucid/scripts/efficiency-floor/floor.mjs`, corrected
-2026-10-28): `max((dependent + ceil(requests / concurrency)) x RTT,
+The time floor every read is judged against (`cellucid/scripts/efficiency-floor/floor.mjs`): `max((dependent + ceil(requests / concurrency)) x RTT,
 (dependent + 1) x RTT + bytes / bandwidth)`, with concurrency 6 over
-HTTP/1.1 and 100 over HTTP/2. The earlier model let bytes arrive before a
-request's round trip; 360 of the time misses then counted were the model's.
+HTTP/1.1 and 100 over HTTP/2.
 
 ## Tried and reverted
 
@@ -1390,10 +1334,6 @@ request's round trip; 360 of the time misses then counted were the model's.
   (second openings of 4.1 and 5.2 s where WebKit's took 2.8 s; an empty
   profile shows the same: 5.3 s in Firefox, 4.2 to 5.2 s in Chromium).
   Older than the pace's change; its cause was not looked for.
-- `LinkMeter.throttled()` and its `admitted` cap exist, but no path calls
-  `throttled()`: the cap in force after a limit answer is the host book's
-  (`hosts.js` `slowDown`), and only for `429` or a `403` naming a limit,
-  not for `503`. Either wire it or remove it.
 - An opening's few requests barely load a link: EBI's gene sample was
   priced at 20 s and took 28.7 s (55 ms measured at open, 135 ms median per
   request on six busy connections; 2026-10-30). On Census S3 the opening's

@@ -165,27 +165,21 @@ repository's own terms. What this site owns is the records themselves:
 
 Every record has the same sections: what it does now, decisions and why
 (date, decision, why, what it rules out), measurements that justify it (the
-machine and engine named), tried and reverted, known limits and open items,
-where the code and tests live; one with many decisions opens with the rules in
-force, as below. A record tells a story in plain words, with
-its date and its numbers. It names no finding, audit or plan id and no file
+machine and engine named), known limits and open items, where the code and
+tests live, and, where the next person would try it again, what was tried and
+why it went; one with many decisions opens with the rules in
+force, as below. A record gives a decision's reason in plain words, with
+its date and the numbers it rests on. It names no finding, audit or plan id and no file
 of a repository a reader cannot open; a run of a public CI workflow is named
 by its number. `cellucid-python/tests/test_comment_history_contract.py` reads
 every page of this site for such ids.
 
-**A decision that a later one overtakes.** The old row stays as it stood, for
-its reason and its date, and a reader who meets it first must see that it no
-longer holds:
-
-- the old row gets, at the words that no longer hold, "(superseded on
-  2026-12-20: what holds now, the row below)"; "superseded in part" where the
-  rest of the row still holds; the section or page, or a link to the row,
-  where the new row is not beside it;
-- the new row says what it replaces, and why;
-- no row is rewritten to say something new, and none is deleted.
-
-What the page says under "In force" and "What it does now" is always of
-today: it is rewritten, not marked.
+**A record holds what is in force.** A decision that a later one overtakes
+goes, in the change that overtakes it; where only a part of it no longer holds,
+that part goes. The new row says what holds, why, and what it rules out, which
+is where the reason against the old way belongs. A measurement goes with the
+rule it stood for, and a newer one takes the place of the older. Git keeps what
+was there before.
 
 **The rules in force come first.** A record with too many decisions to read
 through opens with **In force**, right after At a glance: one line a rule, by
@@ -200,16 +194,14 @@ A change of a rule changes its line and adds a row, together:
   `| [2026-11-04]{#history-branch-record} | …`: the record's word
   (`history`, `interface`, `figure`, `analysis` or `testing`) and a few words
   of the decision. An address does not change afterwards;
-- a row that no line leads to is no longer in force, and is marked as above;
-- the docs build fails on a link to an address that is not there.
+- the docs build fails on a link to an address that is not there, so a row that
+  goes takes its links with it.
 
 A record too long for one page is a folder: an index, and a page a topic.
 {doc}`/user_guide/web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/index`
-has the rules in force on its index and a page for superseded decisions. A row
-that a later one overtook whole moves there, as it stood and marked; one that
-still holds in part stays where it is.
+has the rules in force on its index.
 
 A reference page follows the comment's rule, not the record's: it says what
 the code does now and the rule it keeps, and links to the record for the
-story. Where a reference page and a record would say the same thing, it is
+reason. Where a reference page and a record would say the same thing, it is
 said once, in the record.

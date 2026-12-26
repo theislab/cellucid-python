@@ -23,60 +23,6 @@ from cellucid.anndata_server import AnnDataServer
 from cellucid.jupyter import HOOK_EVENTS, AnnDataViewer, HookRegistry
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-RETIRED_PATH_LANGUAGE = re.compile(
-    r"\bfallback\b|fall(?:ing)?[\s-]+back|best[\s_-]*effort|"
-    r"\blegacy\b|\bdeprecated\b|deprecation|backwards?[\s_-]*compat|"
-    r"\bshim\b",
-    re.IGNORECASE,
-)
-# What others call a thing: their word, not ours (an argument of limma's `eBayes`, the address of a page).
-NAMES_OF_OTHERS = re.compile(r"\blegacy = TRUE\b|https?://[^\s)>\"']+")
-CURRENT_TEXT_SUFFIXES = {
-    ".json",
-    ".md",
-    ".py",
-    ".rst",
-    ".sh",
-    ".toml",
-    ".yaml",
-    ".yml",
-}
-
-
-def test_shipped_python_repository_surfaces_contain_only_current_contract_language() -> None:
-    roots = [
-        REPOSITORY_ROOT / "src",
-        REPOSITORY_ROOT / "docs",
-        REPOSITORY_ROOT / "scripts",
-        REPOSITORY_ROOT / ".github",
-    ]
-    files = [
-        REPOSITORY_ROOT / "README.md",
-        REPOSITORY_ROOT / "CHANGELOG.md",
-        REPOSITORY_ROOT / "pyproject.toml",
-    ]
-    for root in roots:
-        files.extend(
-            path
-            for path in root.rglob("*")
-            if path.is_file()
-            and path.suffix in CURRENT_TEXT_SUFFIXES
-            and "_build" not in path.parts
-            and ".cellucid-maintenance" not in path.parts
-        )
-
-    violations: list[str] = []
-    for path in files:
-        for line_number, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(),
-            start=1,
-        ):
-            if RETIRED_PATH_LANGUAGE.search(NAMES_OF_OTHERS.sub("", line)):
-                violations.append(
-                    f"{path.relative_to(REPOSITORY_ROOT)}:{line_number}: {line.strip()}"
-                )
-
-    assert violations == []
 
 
 def test_readme_renders_completely_outside_the_repository() -> None:

@@ -169,27 +169,11 @@ nearest edge 19 ms away), with real requests to GitHub's hosts:
 | Bursts of thousands of requests | one 503 in 3,000 (Cellucid asks again) | no refusal in 10,000 |
 
 Each view therefore costs one or two round trips plus its bytes over your
-line. For Suo (561,947 cells, 8,192 genes) written with the default layout
-(198 MB), Cellucid's reader takes these times over links simulated from those
-measurements (HTTP/2, 100 requests per connection, every CORS preflight
-refused; measured 23 October 2026, when `X` was cut into chunks of 16,384
-values; in the 65,536 written now, 99 genes at once take about a fifth longer
-and a test of two cell types less, [measured](../../python_package/c_data_preparation_api/09_cellucid_ready_anndata_specification.md#measured-choices)):
-
-| What | Bytes | 150 ms round trip, 5 MB/s | 80 ms, 50 MB/s |
-|---|---|---|---|
-| Open (the store's structure) | 0.1 MB | 0.3 s | 0.2 s |
-| Every `obs` field | 1.3 MB | 0.4 s | 0.2 s |
-| 2D UMAP | 3.7 MB | 0.9 s | 0.2 s |
-| First gene | 0.1 MB | 0.2 s | 0.09 s |
-| Next gene | 0.1 MB | 0.2 s | 0.08 s |
-| 99 genes at once | 3.6 MB | 0.9 s | 0.2 s |
-| Neighbor graph | 66.5 MB | 13.8 s | 1.8 s |
-| Every gene in two cell types (a differential expression test) | 62.5 MB | 13.0 s | 1.7 s |
+line.
 
 Over GitHub's HTTP/2 the folder reads as fast as one `.h5ad` or `.zarr.zip`
-of the same data (46.1 s against 46.9 and 46.7 s for every step above and a
-few more at 5 MB/s; 8.0 s against 8.3 and 8.2 s at 50 MB/s). Over HTTP/1.1,
+of the same data: read through on the Suo sample, 46.1 s against 46.9 and 46.7 s
+at 5 MB/s, and 8.0 s against 8.3 and 8.2 s at 50 MB/s. Over HTTP/1.1,
 which most other hosts speak, a browser fetches six files at a time and the
 same folder took 46.8 s against 9.0 s at 50 MB/s: there, publish one file.
 

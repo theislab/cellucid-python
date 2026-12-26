@@ -243,7 +243,8 @@ A key without columns is read at columns `0 … d-1`, so a 2D slot reads the fir
 two columns of any array at least two columns wide. A named array that does not
 exist, is not a 2-D array, is too narrow for its slot, or repeats a column stops
 the server before it binds, with that reason — the check reads the store's
-metadata only. The viewer checks the values when it reads them, and refuses a
+metadata only. A data frame of numbers whose key names an embedding (an `X_umap`
+written from an R data frame) counts as the array of its columns. The viewer checks the values when it reads them, and refuses a
 selected column holding a non-finite value. A slot you name replaces that
 slot's default; slots you do not name still follow the default rule.
 

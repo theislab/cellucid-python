@@ -1,9 +1,6 @@
-# Verified performance captures
+# Performance captures
 
-This page holds the pictures and the measured evidence behind the rest of the
-section. Everything here is a record of **one machine on one day**. None of it
-is a target, a guarantee, or something to compare your own machine against
-directly.
+This page holds the pictures behind the rest of the section.
 
 ---
 
@@ -24,16 +21,14 @@ synthetic data** is omitted from the capture; its fields are documented in
 There is deliberately no screenshot of the metric grid *after* a run.
 
 Those tiles show a live frame rate, so any capture of them records how busy the
-capture machine happened to be, not what Cellucid does. A trial capture on a
-loaded build machine read “FPS 2” at 100,000 points — a true statement about
-that machine and a badly misleading one about the software. The metric names,
+capture machine happened to be, not what Cellucid does. The metric names,
 units and meanings are written out instead in {doc}`05_benchmark_tools`, where
 they can be checked against the interface and do not decay.
 :::
 
 ---
 
-## Acceptance samples (one machine, one build)
+## One million points
 
 ```{figure} ../../../_static/screenshots/benchmarking_performance/benchmark-panel.png
 :alt: The whole window after the Benchmark panel generated one million points of the Model surface pattern: the synthetic point cloud on the canvas and the panel's presets, point count, pattern and embeddings controls in the sidebar; the live readout is omitted.
@@ -44,30 +39,10 @@ synthetic data**, beside the panel that made them. The live readout is
 omitted: it would report the machine that took the picture, not Cellucid.
 ```
 
-The scripted 1440 × 1000 acceptance series recorded these samples on one
-machine, with a build from before August 2026:
-
-| Browser engine | Points | Generation | FPS sample | Frame-time sample |
-|---|---:|---:|---:|---:|
-| Chromium | 10,000,000 | 1,592 ms | 18 | 56.33 ms |
-| Firefox | 10,000,000 | 1,838 ms | 18 | 55.76 ms |
-| WebKit | 10,000,000 | 1,735 ms | 19 | 53.74 ms |
-| Chromium | 20,000,000 | 3,082 ms | 8 | 123.00 ms |
-
-Every row loaded its pattern exactly once, published the exact requested point
-count, returned WebGL error `0`, and emitted no browser error or warning.
-
-:::{warning}
-**The table is a record, not a current number.**
-
-The build that made it did not yet reject hidden points before rasterization,
-and generated synthetic data on the main thread. For a current number, run the
-benchmark yourself: {doc}`04_benchmarking_methodology_and_metrics` explains how
-to make the result comparable.
-:::
-
 Compare measurements only on the same machine, browser build, viewport, and
-dataset. Numbers from different engines are different benchmarks.
+dataset. Numbers from different engines are different benchmarks:
+{doc}`04_benchmarking_methodology_and_metrics` explains how to make a result
+comparable.
 
 ---
 

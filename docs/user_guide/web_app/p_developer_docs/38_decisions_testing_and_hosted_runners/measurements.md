@@ -1,7 +1,6 @@
 # Decision record: testing, measurements and known limits
 
-What was measured for the decisions on testing, hosted runners, the build and the code cache; what was tried and taken
-out; and what is still open.
+What was measured for the decisions on testing, hosted runners, the build and the code cache, and what is still open.
 The rules in force, each linked to its row, are in {doc}`the index <index>`, which also says how paths, run numbers and
 dates are written here.
 
@@ -25,16 +24,6 @@ The per-engine times of a 1024² fragment pass, measured 2026-10-21, are in
 On macOS Firefox the per-frame cost is per pixel, not per cell: no automatic
 choice the page has (level of detail, culling, the noise batch size) can
 lower it.
-
-On hosted Firefox on macOS the same bytes in two GPU objects came out a few
-pixels apart with the cameras asserted equal (2026-10-21): a kept view's
-stores rebuilt from identical bytes, 3 of 1.4 million pixels off by 1; 11
-pixels between two views of one geometry drawn with equal cameras; a PNG
-export that differed from an identical export while the SVG of the same
-figure was byte-identical. The same bytes drawn twice from the same objects
-were identical every time. (These were measured before 2026-11-12, when the
-comparison was a bounded one; it is exact now, and that cell with an exact
-comparison is not yet established.)
 
 **What specs waited for on slow renderers** (hosted runners; a run number or a day names the run where the comment gave one).
 
@@ -78,39 +67,28 @@ comparison is not yet established.)
 | A `formats-decode-pool` test | 101 s there, 19.7 s on the others |
 | A bound of 120 s a file | failed four files that were all making progress |
 
-**The core runs** (the development machine, 10 cores; the web app's under
-load, 2026-11-12).
-
-| What | Measured |
-|---|---|
-| `npm run test:core` | 138 files, 3,897 tests, 15.0 s (2026-11-12). On 2026-11-18, after wave 1's core files: 157 files, 2,992 tests, 14.6 to 14.8 s, three runs alone at a one-minute load of 3.5 to 4.0; on 2026-11-20, 3,023 tests, 15.7 to 16.0 s, refitted to 154 files, 2,970 tests, 14.6 to 14.8 s; at the wave's end (2026-11-21, the thread runner), 152 files, 2,963 tests, median 11.51 s of 5 runs alone (10.99 to 13.17 s) started at a one-minute load of 4.4 to 7.1; after wave 3 (2026-12-06), 146 files, 2,842 tests, median 13.07 s of 3 runs alone (13.03 to 13.34 s) at a one-minute load of 4.7 to 24.3 |
-| `npm run check` (996 modules) | 11 s, 1.2 GB; 3 s on a second run with the compiler's build information kept |
-| `python -m pytest -m core` (cellucid-python) | 21 s idle, 35 s under load |
-| `Rscript tools/test-core.R` (cellucid-r) | 45 s idle, 80 s under load |
-
 **The development loop on one node of the HPC** (2026-12-20: Slurm jobs of 8 to 64
 CPUs on AMD EPYC 9745 nodes, each CPU a hardware thread, so 64 CPUs are 32 cores;
-other jobs on the same nodes). Before is the tree before the decisions of that
-day ({doc}`the contract suite <01_contract_suite>`); each after is the worst of three runs in a row.
+other jobs on the same nodes). Each is the range of three runs in a row.
 
-| Command | CPUs | Before | After |
-|---|---|---|---|
-| `npm run test:core` | 8 | 44.6 s | 26 to 31 s |
-| `npm run test:core` | 32 | 318 s, of which 300 s a file stalled to the runner's bound (fixed apart) | 19.5 to 21.2 s; at the day's end 18.2 to 19.1 s, median 18.6 s of five runs |
-| `npm test` | 8 | 491 s | 379 to 387 s |
-| `npm test` | 32 | 336 s with the same stall; 144 s without that file | 132 to 136 s |
-| `npm test` | 64 | 330 s with the same stall; 121 s without that file | 102 to 107 s |
-| `python -m pytest -m core` | 8 | 56 s | 31 to 35 s |
-| `python -m pytest -m core` | 32 | 56 s | 29 to 31 s |
-| `python -m pytest` | 8 | 408 s | 88 to 102 s |
-| `python -m pytest` | 16 | 408 s | 68 to 72 s |
-| `python -m pytest` | 32 | 408 s | 52 to 56 s |
-| `Rscript tools/test-core.R` | 8 | 192 s | 77 to 85 s |
-| `Rscript tools/test-core.R` | 16 | 192 s | 79 to 83 s |
-| `Rscript tools/test.R` (every file; before, `testthat::test_local()` in one process) | 8 | 457 s | 109 to 122 s |
-| `Rscript tools/test.R` | 32 | 457 s | 97 to 99 s |
+| Command | CPUs | Time |
+|---|---|---|
+| `npm run test:core` | 8 | 26 to 31 s |
+| `npm run test:core` | 32 | 18.2 to 19.1 s, median 18.6 s of five runs |
+| `npm test` | 8 | 379 to 387 s |
+| `npm test` | 32 | 132 to 136 s |
+| `npm test` | 64 | 102 to 107 s |
+| `python -m pytest -m core` | 8 | 31 to 35 s |
+| `python -m pytest -m core` | 32 | 29 to 31 s |
+| `python -m pytest` | 8 | 88 to 102 s |
+| `python -m pytest` | 16 | 68 to 72 s |
+| `python -m pytest` | 32 | 52 to 56 s |
+| `Rscript tools/test-core.R` | 8 | 77 to 85 s |
+| `Rscript tools/test-core.R` | 16 | 79 to 83 s |
+| `Rscript tools/test.R` (every file) | 8 | 109 to 122 s |
+| `Rscript tools/test.R` | 32 | 97 to 99 s |
 
-What bounds each after: `npm test` on 8 CPUs the sum of its files over 7
+What bounds each: `npm test` on 8 CPUs the sum of its files over 7
 slots; on 32 and 64 CPUs its longest files, about 100 s each at 64
 (`compute-validation-pca`, `anndata-round-trip-full`, `compute-kernel-examples`,
 the cross-language folders), each slower beside 63 others than alone. The Python
@@ -119,40 +97,22 @@ scanpy round trip, takes 17 s; the full run's longest tests are the scanpy round
 trips at 20 to 25 s. R's core run ends with `test-session-computed.R` and
 `test-anndata-round-trip.R`, 56 s and 44 s alone; its full run with `test-anndata-round-trip.R`, 90 s alone.
 
-**`npm test` in shares** (2026-12-23: one AMD EPYC 9745 node, two to four runs each; 14,475 tests in 1,032 files before,
-1,037 after). Before, `anndata-round-trip-full` alone took 175 to 178 s, so the run ended with it whatever the CPUs, and
-Node's compile cache changed nothing (177.8 s warm). In shares the longest file takes 121 s on 48 CPUs
-(`compute-validation-pca`), and on 32 CPUs the sum of the files is the bound.
-
-| CPUs | Before | In shares |
-|---|---|---|
-| 32 | 178 to 181 s | 155 to 157 s |
-| 48 | not run; its longest file takes 175 s or more | 122 to 125 s |
+**`npm test` in shares** (2026-12-23: one AMD EPYC 9745 node, two to four runs each; 1,037 files): 155 to 157 s on
+32 CPUs, where the sum of the files is the bound, and 122 to 125 s on 48, where the longest file is
+(`compute-validation-pca`, 121 s).
 
 (contract-suite-cost)=
 **What the contract suite costs** (2026-12-24). The hosted Linux jobs, each divided by the speed of its machine (the
-median, over 596 small files, of the file's time against its own median in 57 jobs; 0.70 to 1.55): about 5 minutes
-before 2026-12-14, 14 from then to 2026-12-22, 17 on 2026-12-23 and 20 since that evening, when seven of eight jobs had
-a machine of 1.34 to 1.49. On one EPYC 9745 node with 4 processors, three commits of 2026-12-23 and 24 took 1,014, 1,176
+median, over 596 small files, of the file's time against its own median in 57 jobs; 0.70 to 1.55): about 20 minutes. On one EPYC 9745 node with 4 processors, three commits of 2026-12-23 and 24 took 1,014, 1,176
 and 1,261 s, and the runner kept 3.3 of the 4 processors busy.
 
 Each of 1,128 files alone, with all it starts: 5,132 processor seconds, of which 60 files of more than 20 seconds hold
 69 %, and 899 of less than 2 seconds hold 10 %.
 
-Before and after the listings in one file, each distinct chain of `compute-methods-contract` priced once, and test
-workers that load no fetch library (each file alone, three rounds, the median, processor seconds):
-
-| Files | Before | After |
-|---|---|---|
-| The three that listed the browser specs | 262 | 65 |
-| `compute-methods-contract` | 70 | 38 |
-| `numerics-held-memory-contract`, both parts | 167 | 146 |
-| 13 files that start pool workers | 830 | 741 |
-
 (what-cran-runs)=
 **What CRAN runs** (2026-12-20: CRAN's logs of 0.9.8, and `R CMD check --as-cran`
 inside the image on an AMD EPYC 9745 node, 4 CPUs, no Python of ours and no
-sibling checkout, every suggested package installed as on CRAN; the three
+sibling checkout, every suggested package installed as on CRAN; the
 trees in turn, twice, at a node load of 90 to 135).
 
 | Check | Tests | Whole check |
@@ -160,7 +120,6 @@ trees in turn, twice, at a node load of 90 to 135).
 | 0.9.8 on CRAN's Windows (R-devel) | 14 min | 19 min |
 | 0.9.8 on CRAN's Debian (R-devel) | 412 s | |
 | 0.9.8 here | 286 s, 302 s | 385 s, 401 s |
-| 0.9.9 before the short set (every file, the old `skip_on_cran()`s) | 184 s, 167 s | 285 s, 259 s |
 | 0.9.9 with `cran_set` (11 files) | 28 s, 26 s | 127 s, 128 s |
 
 CRAN's Windows took 2.9 times as long as this node for 0.9.8's tests and
@@ -169,29 +128,7 @@ Debian 1.4 times. At those ratios 0.9.9's tests take about 80 s on CRAN's
 Windows and its whole check about 6.5 minutes. `tools/check-cran.R`'s bound,
 60 s here and 180 s on Windows, keeps the whole under about 8.3 minutes there.
 
-The set split (2026-12-23: `tools/check-cran.R` on the two trees in turn on one
-node; the CPU time of the tests, as `R CMD check` writes it). Every test added
-to one of its files since had been one of CRAN's tests too.
-
-| Node | `test-dataset-from.R` whole, a session pulled three times | `test-object-kinds.R` in its place, a session pulled once |
-|---|---|---|
-| Intel Xeon Gold 6248R, load about 40 | 59 s, 58 s | 42 s, 45 s |
-| AMD EPYC 9745, load 20 to 30 | 31 s | 21 s |
-
-On a Xeon node at a load of 60 the unsplit set took 61 s, of which
-`test-dataset-from.R` took 26, `test-prepare.R` 12, `test-round-trip.R` 10 and
-the other eight files 12 together. The first use of SingleCellExperiment in a
-process costs 6 s of that, in whichever file it falls.
-
-The five longest files of the full run, before and after their changes (each
-twice, interleaved, the same node): `test-backed-matrix.R` 20.0 and 20.6 s,
-then 15.6 and 16.1 s (its default matrix of 400 cells made 160: the blocks and
-passes it checks are still many); `test-session-computed.R` 21.2 and 23.0 s,
-then 21.4 and 19.9 s (the golden's tips applied once a process, not in three
-tests); `test-anndata-round-trip.R` (56.3, 59.2 s; 52.4, 64.1 s) and
-`test-sessions.R` (27.0, 33.2 s; 29.1, 31.1 s), whose goldens are now read
-once a process, moved within the node's noise; `test-mcp.R` (37.8, 40.4 s;
-38.4, 41.7 s) is R processes starting, as long as the computer makes them.
+The first use of SingleCellExperiment in a process costs 6 s, in whichever file it falls.
 
 **What the test runners hold** (2026-12-20: Slurm jobs inside the image on AMD
 EPYC 9745 and Intel Xeon Gold 6248R nodes, the trees frozen; what a run holds is
@@ -219,11 +156,9 @@ each, alternated on one node).
 
 | Runner (32 CPUs unless said) | Memory | At once | Time | Held at most |
 |---|---|---|---|---|
-| `npm test`, before | 64 GB | 31 | 123.0 to 133.0 s, and one of 155.4 s | 15.6 to 16.2 GB |
 | `npm test` | 64 GB | 31 | 122.1 to 129.6 s | 15.9 to 16.1 GB |
-| `npm test`, 64 CPUs, before | 64 GB | 63 | 99.1 to 102.3 s | 24.3 to 25.5 GB |
 | `npm test`, 64 CPUs | 64 GB | 63 | 99.7 to 102.7 s | 24.0 to 24.6 GB |
-| `npm test`, Xeon, 64 CPUs | 64 GB | 63 | 172.7 s (172.4 s before) | 24.6 GB |
+| `npm test`, Xeon, 64 CPUs | 64 GB | 63 | 172.7 s | 24.6 GB |
 | `npm test` | 16 GB | 17 | 136.5 s (168.6 s its first run, 29 at once) | 8.9 GB (9.8 GB) |
 | `npm test` | 8 GB | 7 | 249 s | 5.1 GB |
 | `npm test`, its first run (nothing measured) | 8 GB | 13 | 363 s | 5.5 GB |
@@ -231,7 +166,6 @@ each, alternated on one node).
 | `npm test`, Xeon | 8 GB | 7 | 395 s (200 s at 64 GB) | 5.3 GB |
 | `npm test`, 2 CPUs (with the threshold fixed as above) | 8 GB | 1 | 2,514 s; Xeon 4,017 s | 2.9 GB; Xeon 2.6 GB |
 | `npm test` | 1 GB | refused: `✖ not enough memory: tests/history-stress-harness.test.mjs may need 2 GB, and these tests may use 848 MB (1 GB less what is in use)` | | |
-| `python -m pytest`, before | 64 GB | 32 | 43.9 to 45.1 s | 10.5 to 10.9 GB |
 | `python -m pytest` | 64 GB | 32 | 43.6 to 44.7 s | 10.6 to 10.7 GB |
 | `python -m pytest`, 64 CPUs | 64 GB | 64 | 42.6 s; Xeon 82.2 s | 17.8 GB; Xeon 20.5 GB |
 | `python -m pytest` | 16 GB | 25 | 48.0 s | 8.7 GB |
@@ -240,7 +174,6 @@ each, alternated on one node).
 | `python -m pytest` | 4 GB | 5 | 78 s | 2.6 GB |
 | `python -m pytest`, 2 CPUs | 8 GB | 2 | 345 s; Xeon 478 s | 1.7 GB; Xeon 2.0 GB |
 | `python -m pytest` | 1 GB | refused: `not enough memory: the suite needs 1.6 GB to run in one process beside this one, and this process may use 1.0 GB` | | |
-| `Rscript tools/test.R`, before | 64 GB | 32 | 70.0 to 71.1 s | 22.2 to 22.7 GB |
 | `Rscript tools/test.R` | 64 GB | 32 | 70.3 to 71.6 s | 22.1 to 22.3 GB |
 | `Rscript tools/test.R`, 64 CPUs | 64 GB | 49 (one a file) | 83.2 s; Xeon 140.1 s | 25.3 GB; Xeon 26.0 GB |
 | `Rscript tools/test.R` | 16 GB | 14 | 69.4 s | 13.7 GB |
@@ -251,8 +184,7 @@ each, alternated on one node).
 | `Rscript tools/test.R` | 1 GB | refused: `not enough memory: the suite needs 3.0 GB to run in one test process, and this process may use 1.0 GB` | | |
 
 At 64 GB and at 2 and 64 CPUs no runner said a memory line: the CPUs set the
-count, as before. Before, at 8 GB, `npm test` was killed, pytest crashed workers
-and R stopped ([the decision](01_contract_suite.md#testing-test-runner-starts-no-memory)).
+count ([the decision](01_contract_suite.md#testing-test-runner-starts-no-memory)).
 
 What pytest and R hold by the number of their processes (one run each, 64 GB):
 
@@ -266,213 +198,6 @@ A pytest worker held 0.43 to 0.68 GB at most, an R process 1.17 to 1.58 GB;
 for the libraries' pages. At 0.4 GB a worker, 17 workers in 8 GB ran in 60 s on
 an EPYC node and filled the job on a Xeon node, its workers waiting on pages
 read again (229 million refaults) until the job was cancelled at 30 minutes.
-
-**The core tier in wave 1** (2026-11-18, the development machine; each list run
-three times in a row, each alone among heavy jobs, at a one-minute load under 4
-when it was let start, after the shared copies were regenerated). The tier had
-grown to about a minute: `numerics-programs` took 51 to 55 s of it, and `main`
-itself took 26.9 to 28.3 s against 15 s on this machine. With every file at its
-floor the 166 core files take 143 s of CPU, so nine runners need at least 16 s.
-What each step bought:
-
-| List | Runs |
-| --- | --- |
-| Every core file (166) | 24.7, 21.2, 22.7 s |
-| Without the copy's Python and the HDF5 and AnnData corpora | 20.2, 20.4, 20.5 s |
-| … and without the Zarr corpus and the gene-sample policy, `compute-run-contract` started first | 17.8, 17.6, 17.3 s |
-| `compute-run-contract` out, `numerics-programs` first | 11.1, 11.3, 11.3 s |
-| The files moved for time back but `compute-run-contract`, then the least own reach for its CPU out again (154 files, 2,944 tests) | 13.6, 13.4, 13.3 s |
-| `compute-run-contract`'s core cases (23 tests) back in | 14.5, 14.5, 14.4 s |
-| … and QC flags' and neighbors' validations in their layer (157 files, 2,992 tests; the list now) | 14.7, 14.8, 14.6 s |
-| The same list at the wave's end (2026-11-20, 3,023 tests: the engine's later contract cases added), alone, started at a one-minute load of 3.7 that the runs themselves raised to 19 | 16.0, 15.7, 15.7 s |
-
-The files that left, in order, with what they reach that no other core file
-does: `numerics-neighbors` (0 characters, 2.4 s of CPU), `numerics-linalg`
-(326, 2.4 s), `compute-validation-highly-variable-genes` (2,023, 2.5 s),
-`compute-validation-umap` (1,903, 2.1 s), `session-share-scope` (2,111, 2.2 s);
-for a rule, `computed-copy-contract` (it starts Python and imports anndata: 1.7 s
-of CPU and up to 5 s of wall where an antivirus scans each file a Python import
-opens) and the HDF5, AnnData and Zarr corpora (other core files read those
-formats). Every moved file runs in `npm test`, unchanged. Inside the run the
-longest files are `numerics-programs` (13.0 to 13.4 s), `kernel-run-contract`
-(5.0 to 5.2 s) and `gene-sample-contract` (4.0 to 4.1 s). What the slow files
-spent before they were fixed at their causes: `formats-io-contract` 6.9 s alone
-waiting on real timers (the probe made its own response clock; it now takes the
-clock its requests run on), 0.6 to 0.7 s after; `hdf5-reader-conformance` 7.4 s
-decoding thousands of 4- to 8-element DEFLATE chunks through Node's native
-stream (it now decodes as Firefox does, `usePriorsOf('gecko')`: fflate, one call
-a chunk), 4.7 to 5.0 s after; `compute-run-contract` 20 s of CPU starting four
-workers for each of its 46 pages, each worker loading the pool worker's 92
-modules (the test page now holds a machine of three cores: two workers, every
-gang still one of several members), 12 to 13 s after;
-`anndata-corpus-conformance` at its floor, about 5 s. In a file whose work is
-promises, node:test's async hook is 15 to 16 % of the profile; no option turns
-it off.
-
-**The core tier refitted at the wave's end** (2026-11-20 and 21, the development
-machine, every run alone). On the tree of the late engine and price fixes the
-list ran 16.2, 16.0 and 16.0 s (3,031 tests, started at a one-minute load of 2.8
-that the runs raised to 17); every core file alone took 75.6 s of wall and 100.0
-s of CPU, and the longest inside the run was `numerics-programs` (15.5 to 15.7 s;
-7.7 s alone, 12.9 s of CPU on its workers): the run was as long as that one file,
-stretched by the eight running beside it. By the rule, over CPU alone for files
-of a second or more, recomputed after each drop:
-
-| List | Runs alone | One-minute load at the start |
-| --- | --- | --- |
-| 157 files, 3,031 tests | 16.2, 16.0, 16.0 s | 2.8 (the runs raised it to 17) |
-| Without the QC flags validation (80 characters only it reaches for 1.34 s of CPU) and `kernel-run-contract` (12,594 for 9.89 s) | 14.8, 15.1, 14.6 s | 3.6 to 3.8 |
-| … and without `session-history-file` (3,983 for 1.81 s; 154 files, 2,970 tests) | 14.6, 14.8, 14.6 s | 3.2 to 4.2 |
-
-That margin was 0.2 to 0.4 s, held by one file. `numerics-programs` was split by
-what its cases answer: core compares each example under the cuts that lead
-(`tests/helpers/compare-program.mjs` `programCuts`: the first cut of each way it
-is read, and the program's first cut held resident, the one mode no first cut
-reaches), and `numerics-programs-sweep` (in `npm test`) compares every other
-cut, holds the plan's stated work there and every phase to its buffers and
-scratch under every cut together (a scratch buffer a phase names must be used in
-some cut, so that case cannot be split). No case was deleted; the sweep file
-checks that every program reading a stream has cuts left for it. Its own reach
-was then 25 characters, the lending yield of a fold call, which a case now
-reaches on purpose (`toy-fold-lends`). Three sweeps over every module's text in
-core files became rules of `one-implementation-contract` (a categorical code
-width and its missing code, a view's name, a shown value's significant figures),
-each shown to catch a planted copy: `categorical-storage-contract`'s read of
-every module of `app/` and `data/` took 6.4 to 8.1 s inside the run on a cold
-file cache. `compute-validation-neighbors` (172 characters for 1.08 s) and
-`history-golden-fixture` (611 for 1.01 s) left by the rule, and the longest files
-start first (replayed with each file's time inside the run, the list's order
-ended at 7.9 s of test time and longest first at 6.6 to 6.7 s). In pairs run back
-to back alone, the old list and the new under the same machine (loads at the
-start 3.7 to 4.0), the new list was faster in every pair, by 0.7 s with the split
-alone and by 1.5 to 4.7 s with the rest (old 15.57 to 19.25 s, new 14.09 to 16.13
-s), while the machine itself was slow: the old list read 15.6 to 19.2 s that day
-against 14.6 to 14.8 s the day before.
-
-Each program's first example is its core check. Embedding density, ForceAtlas2, the
-space tree, t-SNE's layout, the graph weights, the kept share and the grid
-convolution joined core through `loadPrograms()` with every example, and
-`numerics-programs` went from 11 to 13 s to 22 to 23 s alone (embedding density's six
-examples about 4.2 s of it). `programCuts` now marks as leading the cuts of each
-program's first example only; every other example runs in `numerics-programs-sweep`,
-the 64-bit binary under each example's first cut. A program added to
-`programs/index.js` joins core at one example's cost whatever examples it adds, and
-nothing lists programs by hand (a list of slow programs a new one must join was the
-alternative, and the defect). The two-part price case (Palantir after its diffusion
-map) is held in core at 1,000 cells, its memory bound said as a bound, and at 40,000
-cells in `compute-run-paths-contract`: below about 40,000 cells the second part's
-handed-over inputs do not hold more than the whole chain (10,000 and 20,000
-measured), so only the bound can be made small; the case opened a page of 40,000 cells
-and made its diffusion map, 8.8 s of its 9 s. Inside a run `numerics-programs` went
-from 17.5 to 9.5 s and `compute-run-contract` from 10.4 to 4.6 s. The split made
-`history-anndata-copy` and `computed-travel-contract` longer than every file of the
-reader's, state's and compute's layers, so the exports' and session files' layers now
-start second and fourth (replayed, the old order ended at 11.2 to 13.7 s of test time,
-the new at 10.4 to 11.9 s). With the golden's Embeddings branch at two iterations a
-phase ({doc}`../40_decisions_compute/18_embeddings`), five runs alone took a median of 14.09 s against main's 13.43 s in the
-same window: within 15 s, short of the 1.5 s margin by 0.59 s with main itself at the
-edge (one-minute loads 6 to 58 from another project's work); the rest is the
-perplexity kernel's check against openTSNE in `numerics-graph` (+0.84 s) and
-`numerics-det-math` (+0.7 s).
-
-What was left was the runner: a Node process a file costs 60 to 65 ms of CPU
-before any import (9.9 s for the 152 files), the files' import graphs and
-top-level code about 31 s with those starts, the files' own tests the rest of 84
-to 104 s. Node's compile cache (imports' CPU −7 %, wall +13 %), one process for
-every file (a request one file left outliving its fake reached another's time)
-and start flags (no change) were tried and not taken. The thread runner, in pairs
-back to back in one alone job, the order alternating:
-
-| Pair | A process a file (load) | A thread a file (load) |
-| --- | --- | --- |
-| 1 | 16.51 s (12.1) | 13.09 s (15.1) |
-| 2 | 14.45 s (11.7) | 12.29 s (10.4) |
-| 3 | 13.37 s (12.9) | 11.87 s (13.0) |
-| 4 | not counted (its tree was changed under it) | 14.20 s (12.3) |
-| 5 | 14.25 s (16.6) | 12.16 s (18.4) |
-
-Medians 14.35 and 12.29 s: about 2 s of wall, 4 to 6 s of user CPU and 6 s of
-system time a run. No file moved out of core. On the wave's final code, five runs
-each its own alone job: 10.99, 11.51, 13.17, 11.63 and 11.40 s (started at loads of
-5.09, 4.74, 6.22, 7.05 and 4.44), median 11.51 s, a margin of 3.49 s; user CPU 87.1
-to 88.8 s, system 6.7 to 7.1 s. `npm test` on the thread runner: 893 files, 12,008
-tests.
-
-**The core tier in wave 3** (2026-12-06, the development machine, every run
-alone). Wave 3 added 16 programs and the cases of its methods to core files, and
-the tier went from 14.8 s (main, three runs alone interleaved, median) to 17.15 s;
-its user CPU from 112 to 131 s, so the run is bound by the CPU of all its files
-over ten cores and not only by its longest one. Measured file by file alone (user
-and system seconds, wave 3 against main): `numerics-programs` +5.1,
-`compute-run-contract` +4.2, `history-anndata-copy` +2.4,
-`compute-validation-leiden` +1.3, `computed-domain-contract` +1.2,
-`numerics-engine-contract` +1.1, `computed-travel-contract` +1.0,
-`numerics-graph` +0.9, `numerics-det-math` +0.8, about 2 s over the other files.
-Part of the last is the import graph: 51 core files load the method registry,
-which wave 3 grew from 133 to 189 modules (+39 ms of CPU a file), and the golden
-history's generator from 526 to 606 (+106 ms). The changes at the causes (the
-first [2026-12-06 row](01_contract_suite.md#testing-test-gang-worker-toy-pool)) took 9.7 s of CPU off the files alone
-(`numerics-engine-contract` −6.0, `numerics-programs` −2.2, `numerics-graph`
-−1.7, `compute-run-contract` −0.6). Three runs each, alone and alternated (load 5
-to 27): with them 14.89, 14.93, 16.21 s (median 14.93), main 13.73, 13.89,
-14.71 s (13.89), wave 3 before them 16.29, 16.42, 16.70 s (16.42): under 15 s,
-short of the 1.5 s margin by 1.43 s, with main itself 0.39 s over. The list was
-then refitted by the tier's rule ([the second](01_contract_suite.md#testing-core-list-refitted-rule-wave)): eight files out, 13.34,
-13.03, 13.07 s (median 13.07) against main's 13.92, 14.10, 13.92 s in the same
-window (load 4.7 to 24.3), 146 files and 2,842 tests in core.
-
-What the wave's cases cost that no rule moves is code core reaches only through
-them (each wave-3 case of `compute-run-contract` reaches 66 to 3,450 characters no
-other core case does), the golden history's growth, and the write guard: it
-compares the whole arena after every unit, so a guarded run costs its units times
-its arena, and the tree's 64 range units make the space-tree programs' runs
-guard-bound (86 % of a guarded layout-neighbors run of 3,000 rows is that
-compare).
-
-Main's own margin, over since wave 2b (14.07 and 13.43 s), is met by the same
-rule: main's medians beside the refit were 13.92 and 14.05 s, and 12.87 s with
-the first six of these files out; once wave 3 is merged, main holds this list, at 13.07 s.
-
-**The Loom choice that ended in silence** (`layout-view-formats.spec.mjs`, the
-empty view, a Loom chosen with File… while the start fixture is shown). The one
-record left of a failure under load: `#dataset-cells` read "" at the
-expectation's first two polls (0 and about 20 ms after the file was chosen) and
-"120" (the start fixture) from the third (about 70 ms) until the 60 s timeout,
-the startup phase `ready` at the end; its artefacts were lost to the next run in
-the slot. In about 230 runs it did not come back (alone at loads of 15 to 25,
-beside CPU burners and `npm test`, with the page's main thread slowed 2 to 12
-times, and with the pick forced at once, 50 ms to 2.5 s later, and inside each
-of the start's post-publication steps held 0.3 s and 3 s), so it was traced by
-walking every path that can put the Dataset box back, or end the choice with
-nothing said:
-
-| Path | Reachable here | Now |
-| --- | --- | --- |
-| The start fixture's own interface sync, late (`publication.js` `synchronizePublishedDatasetUi` → `refreshDatasetUI`): its commit event writes the box, and the sync after it awaits the field interactions and the analysis panel's reset, then writes it again; the test waits only for the name the commit event writes | Yes, and what the record shows at 70 ms: a newer request does not end the older publication | No write of the dataset shown replaces "Opening …" while a choice opens (`datasetChoiceOpening`); `dataset-controls-exact-contract`, red before (the box read "Current", 12) |
-| The shown dataset's cells growing in place (`refreshOpenCells`) | No (120 cells) | The same rule and case |
-| A listing that finishes (`populateDatasetDropdown`), which wrote the shown dataset and then the choice again | Yes, harmless | Its first write skipped while a choice opens |
-| A commit's dataset event | No: after the choice began only its own commits | — |
-| The choice's own end (`settleDatasetSelectionIntent`), which writes the dataset shown after every end below | — | — |
-| A newer dataset change; the person's Cancel; the unkept-work question declined; the shown selection's identity changing without a newer change | No (the test makes no other choice, no Cancel, no step before it; the start fixture is a sample) | Legitimate and silent, or said |
-| A cancellation from under the choice while it was not stopped (a reader closed, a worker ended, a pool closed), taken for a stop in five places | Only through a defect under the read, and silent if it came | `isChangeStop`, `unaskedStopFailure`: said as the change's failure (`dataset-reload-outcome`, `dataset-ui-settlement-async-contract`) |
-| A failed activation, said by a notice beside the select and an error notification that is gone a few seconds later | By any read failure | Named in the failure output, on screen or gone |
-| No end: a hang | — | The opening's notification says what it waits on after the stall interval, and the box keeps "Opening …" |
-| The shown dataset's starting view begun late, after the next change had waited for the one under way | No (the start fixture has no starting view); yes with a sample that has one | A restore first stops and waits for one still under way (`published-dataset-state-contract`, red before: "must await its prior owner") |
-
-So the first path put the box back at about 70 ms, and the Loom then did not
-publish within 60 s by a cancellation from under it, a failed activation or a
-hang, which the lost artefacts would have told; the first path and the silent
-cancellation are fixed, and the other two now explain themselves (a failed
-test's record, [its row](02_waiting_and_fixed_device.md#testing-failed-browser-test-names-said)). After the fixes the test passed 20 of 20 in Chromium
-beside six CPU burners twice, at loads of 8.1 to 17.4 and 16.3 to 22.0.
-
-**A failed test's record** (2026-11-20, a deliberate failure in a temporary spec,
-removed: a file Cellucid cannot open, a console error, then an expectation that
-fails). Its output named `notification (error, on screen, shown at 2640 ms):
-Cannot open this file — "notes.txt" is not a file Cellucid can open. …`, the gone
-`Loading field: cell_type` notice, and the console error. A passing run in the
-same slot then started by printing the kept failure's folder, and the slot held
-it (screenshot, error context, trace; 628 KB) beside the new run's.
 
 **The build and the code cache.**
 
@@ -511,67 +236,20 @@ M1 Pro, macOS).
 
 | What | When | Result | Would need |
 |---|---|---|---|
-| Per-spec holds of the page's automatic choices (`drawEveryCellByHand`, `drawEveryCellFromTheStart`, a camera zoomed in before a simulated slow GPU, an "at once" opening that waited for the start sample's record) | 2026-10-28 to 2026-11-01 | Five CI rounds, each patching one spec and finding the next. Replaced by the fixed device | Nothing: a spec about a measured choice sets its own device |
-| A bound of 120 s on each contract file | until 2026-11-01 | The shard-capacity contract took 166 s under load. Replaced by a bound on progress (no test finished for 5 minutes) | — |
-| The link and the decoding rate left measured in browser specs | until 2026-11-06 | A loaded machine answered its own requests late and the reader planned for a slow link (`open-cells-in-place`, `kept-gene-index`, [its row](02_waiting_and_fixed_device.md#testing-link-decoding-rate-held-too)) | A spec whose subject is the measurement says `'measured'` |
-| Four animation frames after a change standing for "a pulse frame has been drawn" | by 2026-11-06 | On a slow renderer the first frame was still the last one drawn (`segmented-point-stores`, hosted Windows Firefox). Replaced by `steadyPulseFrame` | — |
 | Forcing SwiftShader onto the whole GPU process (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`) to reproduce a runner locally | 2026-11-07 | It also turns on GPU compositing and GPU rasterization, with Skia Graphite on Dawn over SwiftShader, so every composited frame is drawn on the CPU by the GPU process's main thread, the thread every WebGL context's commands run on. An animation the compositor thread runs on its own (the opening's spinner and indeterminate bar) asks for a frame at every vsync, so the thread is busy with frames all the time and WebGL commands run only in the gaps; the opening could not end, so its animation never stopped (the numbers are above). A spec that fails only under the forced configuration measures that configuration, not the app | To run the automatic level of detail and culling as a runner does, a copy of the tree with `INTERACTIVE_FRAME_BUDGET_MS` set to 0 |
-| Startup step deadlines shortened to 400 ms so a spec can expire them (`startup-failure.spec.mjs`) | by 2026-11-12 | Every step raced them, and on a macOS WebKit runner reading the dataset took longer and startup stalled before it reached the request the test holds. The deadlines are held, not shortened, until the test expires them | Nothing |
-| Frame-cost verdicts decided by the runner's own software GL and late fence polls (`full-detail-frame-cost.spec.mjs`) | until 2026-11-01 | A frame measured 150 ms faster was called no faster, and a flat 60 ms measured faster on Linux and not on a Mac (two CI runs). Replaced by the fixture GPU timer of `helpers/device.mjs`, which reports each frame's GPU time exactly beside a held page share, so every verdict is the same on every runner | Nothing |
-| apt for the Linux CI runner's engine libraries | until 2026-11-06 | One runner in about twenty-four got a connection that trickled, and apt's timeout fires only on silence, so each run lost a job to the step bound whatever retries and timeouts apt was given. Replaced by `scripts/install-linux-engine-libraries.mjs` with a speed floor | Nothing |
 | A browser process for a whole shard, and one for each file | by 2026-11-12 | A process per shard retained native GPU state long enough to degrade hosted macOS Firefox; a process per file exhausted WinSock resources late in Windows shards. Replaced by batches of six files and forty tests (Windows: two longer-lived generations of at most 24 files and 90 tests) and process-isolated stress files on the vulnerable hosts | Nothing: the two limits are opposed |
-| A fixed ladder of ports 4173 to 4189 with `reuseExistingServer: false` | until 2026-11-12 | Any occupied rung failed all nine batches identically. Replaced by a listen probe before the batches are planned | Nothing |
 
 ## Known limits and open items
 
 - **Hosted macOS Firefox runs a phone-sized walk at the edge of its budget.** The runner draws in software, a frame there costs 1 to 2.5 s at a phone's device pixel ratio (2.625 to 3), and Firefox paces the sheet's CSS slides and Playwright's stability checks by those frames: `mobile-sidebar-geometry`'s two phone tests take 68 to 103 s there against the 90 s default (27 runs each, read from the shard logs of December 2026), 7 to 10 s in every other engine and system, and fail when they run over (the failures of 2026-12-15, a nightly and a full matrix, were the budget, each step 4 to 8 s). The same runner holds the slowest tests of the suite at 7 to 10 times their macOS Chromium time (`benchmark-harness`, `state-domains-roundtrip`, `backdrop-looks`, `highlight-selection-feedback`, `presented-layout`, `navigation-mode-ownership`, `agent-chat`'s chat bar failure), and those are the tests that failed there now and then on the nightlies. Measured locally on Firefox with the Apple Software Renderer (2026-12-16): opening and closing the sheet draws no scene frame, and the page's animation frames run every 9 to 17 ms; turning the phone draws two frames, and the first one after the canvas changes size holds the page's thread 9,319 ms at a device pixel ratio of 3 against 3 ms at 1 (the ambient pacer's `lastFrameCost`), far more than the nine times as many pixels. What in that frame costs so much (the drawing buffer's or the multisampled target's reallocation, or a synchronous call waiting on it) is not yet found.
-- **Machine load is a poor lever for an intermittent failure on the
-  development machine.** WebKit's page processes run at the default priority,
-  while what an agent's shell starts (busy loops, the test runner, its server)
-  inherits nice 5: busy loops barely slow the page (a walk took the same 5 s at
-  a load of 70), and pages with spinning workers starve the runner itself. Two
-  WebKit failures seen at loads of 90 to 160 were found by their causes (a
-  menu's late scroll event, a wait that held before its action), shown by tests
-  that fail with the old code, not by reproducing them under load.
-- **The few pixels on hosted macOS Firefox are not explained.** That they are
-  that renderer's rounding and nothing else has not been established: they
-  were measured on the hosted cell only. No other cell has a bounded
-  comparison.
 - **Two pixels on hosted Windows Firefox.** Whether the first frame after a
   level change differs there by a defect of that renderer is not known; the
   spec reads steady frames and compares them for equality there as
   everywhere.
-- **Where the pixel differences were first seen** (2026-11-01, not reproduced, causes
-  unproven). `figure-export.spec.mjs` "the point pass drawn on the page equals the one drawn in
-  the worker": on macOS Firefox the two rasters differed at 7 of 15,346 drawn pixels, by at most
-  3 levels, all on antialiased rims, alpha included (so not a premultiplication round trip: both
-  bitmaps are read through the same 2D canvas). Both are drawn by the same code with the same
-  requested attributes in two WebGL2 contexts (an `OffscreenCanvas` on the page and one in the
-  worker), so the two contexts are the only input left. The spec compares both contexts'
-  descriptions (`rasterContext`: renderer, vendor, granted attributes, samples) before the
-  pixels and attaches them with the first 32 differing pixels: the next failure names the input.
-  If the contexts differ there, the contract is one context's pixels, not the same pixels from
-  any two. `segmented-point-stores.spec.mjs` "flatumap", reduced level: on Windows Firefox 2
-  pixels, both on row 359, differed between one store and segments of 4,096 points, with store
-  bytes, cameras, level and cells drawn equal; the spec attaches the context (renderer, granted
-  attributes, samples) and every draw of both frames (program, mode, first, count, vertex array,
-  viewport) of a configuration that differs. On macOS Firefox both patterns timed out (600 s, the
-  slow GL above).
 - **A slow GPU's cost per pixel.** Only drawing fewer pixels could lower the
   per-frame cost on hosted macOS Firefox (a render scale or antialiasing
   chosen from the measured frame cost). That is a decision about how the
   picture looks, left to the owner.
-- **A Chromium page that stops answering for about a minute on a loaded
-  machine.** With the machine's load average between 85 and 316 (ten cores,
-  other work beside three Playwright workers), a Chromium page now and then
-  answered no `page.evaluate` for about 60 s (the spec's 60 s poll for its
-  open cells then ended at 0) and went on afterwards: 2 of 198 runs of
-  `open-cells-in-place`, `kept-gene-index` and `kept-parts` on main
-  (e0aaaebc5), 13 of 426 on the branch that holds the machine, none of 140 in
-  Firefox or 176 in WebKit. The page had started (its viewer made, in one
-  trace its first frame drawn) and the reads resumed by themselves. Not
-  traced; a hosted runner runs one worker, and no CI run of these specs on
-  Chromium failed so in the forty runs looked at.
 - **A backdrop's sky under a slow GPU** is not verified for every spec: the
   look shows from its first level on any GPU, and a slow one stops refining
   sooner (a coarser sky), so a spec may assert a look only against the same
@@ -594,9 +272,7 @@ M1 Pro, macOS).
   refused page for the same reason.
 - **Where a non-finite coordinate in Playwright's WebKit comes from is not
   known.** The watcher on every context names the event when it happens, told
-  to the test's process as the page hears it. A WebKit run on a Mac a person is
-  using can fail this way at any time; the gate's WebKit runs on that machine
-  need it left alone, or are read with the annotation.
+  to the test's process as the page hears it.
 - **Playwright's WebKit holds every request of a page in its inspector**, so a
   long WebKit page through Playwright slows with the requests it made
   (WebKit's `NetworkResourcesData::removeCachedResource` is linear in them while
@@ -622,11 +298,7 @@ M1 Pro, macOS).
   time), so a guarded run costs units × arena; a buffer sized by the row unit
   (PCA's `Y`: 4,096 rows × `l` even for 9 cells) dominates the small examples'
   arenas.
-- **The core tier's time is this machine's.** Its margin (median 13.07 s
-  against 15 s after wave 3, 11.51 s at wave 1's end) was read at loads of 4.7
-  to 24.3 (wave 1's at 4.4 to 7.1), since another project keeps the
-  machine at 6 to 13 at rest; a margin read on one run is read against that
-  spread. Two folder-scoped text sweeps remain in core files:
+- **Two folder-scoped text sweeps remain in core files**:
   `h5ad-byte-order-contract` (no AnnData reader branches on `littleEndian`, the
   `data/anndata/` folder) and `viewer-protocol-contract` (no retired notebook
   transport, the `app/viewer-host/` folder), each reading tens of files, not the
@@ -652,15 +324,6 @@ M1 Pro, macOS).
 - **What a failed test's record holds.** A page reloaded before the failure keeps
   only what its last document showed (the console's record is whole), and a
   failure's folder stays until removed by hand.
-- **The smoke failure "the sample-dataset selector switches between
-  datasets"** (`data-source-coverage-local.spec.mjs:132`, "Loading
-  synthetic-development-3d…" at the expectation's end, 2026-11-18) was a browser
-  killed from outside at 12:55:03: the test began at 12:55:01.45 and failed at
-  12:55:03.69, its expectation having run 0.36 s, not 60 s (the error names the
-  expectation's timeout, not the time it waited), and the system log shows every
-  Playwright browser of the machine ending within 60 ms of each other, with no
-  line naming a cause. No product or test defect: the spec passed 15 of 15
-  beside six CPU burners and 5 of 5 beside eight.
 - **Whether GitHub Pages purges its CDN on a deploy is not measured.** If it
   does not, a page loaded within ten minutes of a deploy can receive a file's
   previous bytes at its new URL; a mismatch that fails to link is shown as

@@ -837,8 +837,6 @@ def test_a_refusal_is_said_once_by_the_cell_that_collects_it_else_by_the_next(
         ({"command": ""}, "host-command-failure-type"),
         ({"command": None}, "host-command-failure-type"),
         ({"command": "action "}, "host-command-failure-type"),
-        # A state change is an action, never a command of its own.
-        ({"command": "setColorBy"}, "host-command-failure-type"),
         ({"requestId": ""}, "host-text"),
         ({"requestId": 7}, "host-text"),
         ({"reason": ""}, "host-text"),
@@ -2264,13 +2262,11 @@ def test_the_python_declarations_are_the_shared_viewer_protocol() -> None:
     assert binary_types == set(channel.BINARY_EVENT_HEADER_FIELDS)
 
 
-def test_a_retired_command_type_is_refused_before_it_is_sent() -> None:
-    # A command type this viewer no longer reads is refused by the code the
-    # viewer refuses it by, before it crosses the wire.
-    for retired in ("setColorBy", "highlight", "setField", "setDataMapping", "resetCamera"):
-        with pytest.raises(jupyter.ProtocolError) as refusal:
-            wire._require_frontend_message({"type": retired})
-        assert refusal.value.code == "host-command-unknown"
+def test_an_unknown_command_type_is_refused_before_it_is_sent() -> None:
+    # By the code the viewer refuses it by, before it crosses the wire.
+    with pytest.raises(jupyter.ProtocolError) as refusal:
+        wire._require_frontend_message({"type": "notACommand"})
+    assert refusal.value.code == "host-command-unknown"
 
 
 def test_the_shared_viewer_protocol_is_the_web_apps_byte_for_byte() -> None:

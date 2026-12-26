@@ -154,38 +154,9 @@ Paths are under `cellucid/assets/js/`. The user-facing side is
 | 2026-10-30 | A spool writes a file for each segment of about 32 MB written; on a full storage it frees this page's earlier exports' files, then keeps the rest in memory | An `.h5ad` export of every cell of a 10M-cell file failed with `QuotaExceededError` after a 148 MB CSV export in the same page (a spool's files stayed until the next page); a file for each 1 MB CSV batch cost a file's creation each: 153 files for every cell of a 10M-cell file, seconds of an export the committed tree made in memory in 5 s | An export failed by storage the browser could free, or by bytes a single file write had already swallowed; a file a write |
 | 2026-10-30 | Rows of a gene-major (CSC) matrix are a cell subset of every gene (`readMatrixRows` → `getMatrixCellSubset`), not an index of every stored row | 2,000 cells of a 1% share of a 10M-cell priority-ordered file decoded every chunk of X (244 MB, 10 s, 1.9 GB peak); now each gene's prefix (0.8 s, 0.7 GB) | A transposed index of the whole matrix for an export |
 | 2026-12-23 | A text a spreadsheet would run as a formula is written with an apostrophe before it, and read without it | A category's or a highlight's name can come from a session somebody else made, and a spreadsheet runs `=HYPERLINK(…)` or a DDE call from a CSV when it opens | An apostrophe before every text that begins with a sign, which changed names such as `-` and `+/-` |
-| 2026-10-29 | Public S3 objects are read over seven addresses (42 connections, not 24) | S3 speaks HTTP/1.1, six connections per host; every connection was busy | (see {doc}`22_decisions_link_model_and_request_planning`) |
-| 2026-10-30 | Bytes only an export reads skip the page's cache of fetched bytes | They were copied and posted to the page (812 MB for an HLCA export) only to evict what other reads use | Caching write-once bytes |
 | by 2026-11-12 | The page's cache of fetched bytes finds a range by binary search over the ranges kept, which are ordered because none holds another (`data/byte-range-cache.js`) | An export of tens of thousands of scattered chunks kept each one in a scan of every range kept: 2.8 s of the page's main thread on a 21,285-cell export of HLCA core | A scan of every kept range per chunk |
-| 2026-10-30 | A running read keeps its gap bytes only within the memory model's budget for fetched bytes, oldest first out | A 10M-cell export held 210 of 216 MB of requests until it ended | Unbounded retention by a long read |
-| 2026-10-30 (owner) | Speed comes before memory, as long as memory is counted and explained | The stream holds two parts in flight for a busier link | Trading time for an unexplained memory saving |
 
 ## Measurements that justify it
-
-**Browser, HLCA core over real S3, 21,285 scattered cells, `.h5ad`
-(2026-10-29 before, 2026-10-30 after; s / MB fetched / requests / requests a
-second / renderer peak).**
-
-| Engine | Before | After |
-|---|---|---|
-| Chromium | 479 s / 808 MB / 24,462 / 51 / 2,767 MB | 468 s / 726 MB / 32,685 / 70 / 3,552 MB (end footprint 1,974 MB) |
-| Firefox | 463 s / 964 MB / 20,999 / 45 / 1,807 MB | 514 s / 590 MB / 34,873 / 68 / 1,774 MB |
-
-Other runs:
-- Firefox, full HLCA, whole journey: the `.h5ad` export now finishes (790 s,
-  812 MB, 52,085 requests). Before, it failed at 600 s.
-- WebKit, a served local 10M-cell file with a 333,333-cell cluster: 6.9 s,
-  763 MB, 1,805 requests.
-- The cell-exports spec passes in all three engines.
-
-**Why the time is what it is.** The time is set by request count ×
-latency under load ÷ connections, not by stalls. Throughout the run all 42
-connections were busy. This machine's path to S3 (us-west-2, from Europe)
-completes about 70–88 small requests a second whatever the connection
-count, and moves about 3.2 MB/s in bulk. So a plan's floor is the larger of
-requests ÷ ~70 a second and bytes ÷ 3.2 MB/s. The plan above (about 35k
-requests, 590 MB) has a floor of 498 s: Firefox ran at 1.03× of it and
-Chromium at 1.0×.
 
 **Node, the app's reader, real S3 (HLCA core, 21,285 cells).**
 
@@ -201,10 +172,6 @@ floor; 1,246 → 263 requests). 333,333 cells took 93.8 s → 62.6 s (1.75× →
 1.09×). The stream's peak memory is two parts in flight: 333k cells went
 from 310 to 718 MB.
 
-**More than 2^24 cells (Node, 2026-10-28).** Ordering 10M cells in priority
-order went from 1.4 s to 0.24 s, and the 672 MB `Map` is gone. 17M cells
-went from a `RangeError` to an export that works.
-
 **Deflate (Node 26, Apple M1 Pro).** The Zarr v2
 writer's deflate is fflate's, synchronous, with the same bytes in every
 engine and in Node. On chunks of 2^14 shuffled `int32` gene indices, fflate
@@ -214,31 +181,14 @@ smaller. Deflate is the slow part of writing a store, about 25 MB/s of
 float values on one core, which is why a copy's chunks are encoded on every
 decode worker (`formats/zarr/encode-task.js`).
 
-**Memory traced (Firefox, full HLCA journey).** The renderer footprint grows
-from 2,202 MB to 4,438 MB during the `.h5ad` export. Of that, 233 MB is
-counted (obs fields read for the export, within their budget). The rest is
-allocation churn that the engine collects late: the export decodes 2.7 GB of
-whole chunks to keep 0.2 GB of rows. With a collection every 50 ms the live
-peak is 420 MB.
-
 ## Tried and reverted
 
 | What | When | Why it was reverted | What would have to change |
 |---|---|---|---|
 | Decode workers decoding into reused per-task buffers and sending back only the part of each chunk an export keeps (HDF5 boxes, Zarr runs) | 2026-10-30 | No read shared a chunk with its neighboring runs, and none was cached, so chunks touched by two runs (in-flight splits, part boundaries) were fetched and decoded twice. HLCA core: Chromium timed out at 780 s with 1,351 MB (754 s / 970 MB before); Firefox 723 s / 801 MB against 751 s / 622 MB; peak renderer memory barely moved | One read per export part that lists all its row ranges (HDF5 and Zarr multi-range reads, the matrix access `rows()`), each chunk decoded once and its kept ranges cut in the worker: a reader redesign |
-| Pricing a request at the link's shortest round trip | replaced 2026-10-30 | The export was priced at about half its real time (round trip 230 ms idle against 0.35–0.5 s under load) | Now priced at latency and request rate under load ({doc}`22_decisions_link_model_and_request_planning`) |
 
 ## Known limits and open items
 
-- **Possible regression.** A Chromium run of the HLCA-core export later on
-  2026-10-30 took 754 s / 970 MB / 28,775 requests, against 468 s that
-  morning. It may be the day's link and byte-reader changes or a slower S3
-  path; this has not been settled.
-- **Request-bound plans.** At about 35k requests the plan is limited by
-  requests, not bytes (the earlier plan made 21k requests and 964 MB, with a
-  floor near 300 s). Merges are now priced at the measured request rate under
-  load (`loadedRequestMs`, `formats/io/link.js`), but the HLCA-core export
-  has not been re-run since.
 - **Decode churn.** The export decodes whole chunks to keep a small part of
   them (2.7 GB for 0.2 GB on HLCA). The fix is the multi-range read
   described above; it has not been started. Chromium's transient renderer
@@ -253,12 +203,6 @@ peak is 420 MB.
 - **What an `.h5ad` export holds.** Only the expression rows are spooled.
   The cells' obs names (read in one call), their obs columns and their
   embedding rows are held in memory until the file is laid out.
-- **A half share's export holds more than every cell's.** A 10M-cell CSR
-  file at 50% uniform peaked the browser at 5.3 GB (renderer 4.1 GB), against
-  3.8 to 4.6 GB (3.4 GB) for every cell, in the same 13.1 s (Chromium, two
-  runs each, 2026-10-30); not repeated since, cause not found.
-- **The empty Firefox `Error`** has not been reproduced. It is now shown
-  with its class and cause.
 
 (browser-anndata-copy)=
 ## A copy of the open dataset (`.zarr.zip`)

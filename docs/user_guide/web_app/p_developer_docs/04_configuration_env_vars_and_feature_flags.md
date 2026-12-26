@@ -323,7 +323,7 @@ Likely causes:
 - A `window.__CELLUCID_GITHUB_WORKER_ORIGIN__` override is being used on a non-local host (blocked by design).
 
 Fix:
-- Remove the override and use the compiled-in worker origin, or update the compiled-in default for your deployment (see `cellucid/assets/js/app/community-annotations/REPO_SETUP.md`).
+- Remove the override and use the compiled-in worker origin, or update the compiled-in default for your deployment (see `cellucid/docs/github-oauth-cloudflare-setup.md`).
 
 ---
 

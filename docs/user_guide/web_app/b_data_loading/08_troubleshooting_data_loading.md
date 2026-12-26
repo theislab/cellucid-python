@@ -612,10 +612,8 @@ its *Details* if you report it.
 the provider's status page) in a tab: the same error there is the host's.
 
 **GEO/NCBI outages.** NCBI's file service behind GEO
-(`ftp.ncbi.nlm.nih.gov/geo/`) fails now and then for minutes to hours. On
-2026-10-31 it answered HTTP 500 for every file under `/geo/` from 16:47 CET,
-then came and went for hours, while its folder listings still answered,
-with no files or only some. Cellucid asks NCBI before it says a GEO file is
+(`ftp.ncbi.nlm.nih.gov/geo/`) fails now and then for minutes to hours,
+while its folder listings still answer, with no files or only some. Cellucid asks NCBI before it says a GEO file is
 missing (the series' `filelist.txt`, or one byte of `geo/README.txt`), so
 an outage is said as NCBI's:
 

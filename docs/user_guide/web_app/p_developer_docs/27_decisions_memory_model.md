@@ -4,7 +4,7 @@ This page answers: **"How much memory may the web app use, how is what it
 holds counted, what happens when memory is short, and why is it built that
 way?"** The full description of the model, its shares and its rules is
 {ref}`memory-budgets` in {doc}`06_state_datastate_and_events`; this page
-keeps the decisions behind it, the measurements, what was replaced, and the
+keeps the decisions behind it, the measurements and the
 limits still open. Module paths are under `cellucid/assets/js/` unless they
 start with `cellucid`. Update this page in the same change as the code it
 describes.
@@ -155,7 +155,6 @@ served store makes (`cache_bytes`, `cellucid-python/src/cellucid/_served_store.p
 | 2026-11-06 | **A released field is no filter, and what cannot be read again is never released.** The visibility pass asks for a field's arrays only when it was read or its filter narrows (`hasCategoryFilter`, `hasRangeFilter`). Stay resident: a hidden category, the missing row hidden, a category's cell count (`_categoryCellLimits`), a filter on a deleted field, and a user-defined field's own arrays (its codes, a pushed column's values; a copy of a file's continuous column reads its values again). | A tab switch trims to nothing, so a field colored once kept `_categoryVisible` without codes and every later pass threw: on 0.9.7 live, "Verifying the branch failed: Observation category field 4 requires exact dataset-length codes", and the same for coloring, undo and jump. A continuous field threw the same way, and a category limited by cell count and a user's own column were lost: a pushed column's values and a duplicated field's codes exist nowhere else (`tests/browser/history-verify-released-fields.spec.mjs`). The check stays for a narrowing filter on a field not read. | Clearing `_categoryVisible` on release (a kept view's copy and every later reader would still have to know); skipping unread fields whatever their filter (wrong visibility). |
 | 2026-11-15 | **No measurement of the page's memory while a computation's shared memory lives** (`holdMeasuredSamples`); one under way when the hold is taken is dropped. | The browser counts a shared buffer once in every thread that holds it: it reported several times what the searches held, and the excess would trim every cache. | Sampling during a run on shared memory |
 | 2026-11-15 | **A chain of kernel programs is counted at its peak before it starts**, in one arena used step after step (`'compute'`, `app/worker-pool/kernel-run.js`). | Buffers of finished steps were not released by themselves; the plan that prices a chain is the plan the run follows, so the figure is what is held. | A step that relies on the collector; a price and a run from two computations |
-| 2026-11-15 | **After a chain on shared memory its arena is kept for the next chain that fits, as a holder of the `analysis` share; on handed-over buffers the chain's workers are ended.** (Replaced on 2026-11-18, below: no arena is kept.) | A dropped arena is freed only when the collector gets to it; ending a worker is the one sure way to give its arena back. | A new arena beside an uncollected one |
 | 2026-11-17 | **A stream read on more than one traversal is held only when the room holds a traversal** in the same memory kind, on as many workers as are then over soonest, every copy counted where it is held (`kernel-run.js` `residentPlan`; owner: "only when it fits"), counted in `'compute'` as part of the chain's peak, and **an arena that held one is not kept** after the chain. | Re-reading is 40 to 75 % of PCA's time on most sources; the selected entries cost about 8 bytes each for the run's length. Keeping an arena grown to hold a matrix would keep that memory after the run. | A stream always held; keeping every arena |
 | 2026-11-17 | **A live view with no layout holds no position and the renderer no point** (`rendering/viewer.js` `liveShowsLayout`); the per-cell colors, transparency and highlight are kept by the viewer for the first layout. | A file with no embedding has nothing to draw; measured on 561,947 cells, 11.27 MB of GPU stores fell to 4 bytes. | Placeholder positions held for every cell |
 | 2026-11-18 | **A computation's arena is held by its gang's workers alone, on both transports, and given back by ending them when its chain closes; it is counted until they are ended and no longer.** The `analysis` share holds no arena: `data/memory-budget.js` names what it holds (an analysis run's genes, its workers' per-cell context, the marker results kept), and no computation's arena is among it. | A buffer the page or the reader was posted lives until that thread's collector comes to it, which an idle page puts off for minutes (0.5 GB measured resident 20 s after both let it go); ending a thread gives back at once what it alone holds. Keeping a let-go arena counted and reusing it would hold the largest arena of a session for the page's life and saves no time (a fresh arena is written faster than a kept one is cleared). The cost is the workers' start before the next chain, 43 to 90 ms from the bundle, what a chain on handed-over buffers paid already. | A kept arena (page-held, counted, reused); an arena kept in the gang's workers for the next chain; the page's own measurement to find a let-go arena (it collects first) |
@@ -196,44 +195,6 @@ Apple M1 Pro, 16 GB, Chromium on Metal unless stated.
   arrays keep the memory beyond shown state within the budget after every
   step, while more than twenty budgets' worth sit in storage; a reload
   reads none of them until a step is shown.
-
-- **The model replacing heap pressure** (1M cells, 2026-10-28, before →
-  after): analysis workers 15 s after a differential expression 11 → 2; a
-  tab hidden 15 s holds 191 → 46 MB of array buffers and 1,135 → 921 MB of
-  renderer and GPU memory; two tabs' allowance 8,192 MB each → 8,035 and
-  8,079 MB; a local dataset left for a sample keeps its reader worker →
-  closes it.
-- **Differential expression at 10M** (2026-10-28): the tab crashed (renderer
-  +2.5 to 3 GB within 2 s); the cause was the reader worker's heap, 4.0 GB of
-  about a million one-cell reads in flight, not the analysis workers. With
-  every read priced at least one request of the link: Wilcoxon 2.8 s,
-  renderer peak 4.5 → 2.4 GB, reader heap 4.0 GB → 4 MB; at a million cells
-  the unpriced read held 1 GB of heap for 5.5 s (the pricing:
-  {doc}`23_decisions_partial_reading`).
-- **Neighbor graphs at scale** (2026-10-30): forward adjacency (8 bytes an
-  edge + 4 bytes a cell held) replaced edge records. 50M cells, 349.7M edges
-  build and show in 40.0 s (refused before: "Array buffer allocation failed"
-  after a 10.4 GB build), `graph` working set 2.9 GB; a k = 15 graph of 50M
-  cells (350M edges) holds 3.0 GB and peaks at 3.2 GB while it is built
-  (float32 weights); 10M edges reader worker
-  peak 6.6 → 3.0 GB, page 2.5 → 1.2 GB. See {doc}`24_decisions_graph_edges_at_scale`.
-- **Held against counted** (2026-10-30). Node, reader worker handler, live
-  `ArrayBuffer`s after collection against `memoryReport()`:
-
-  | Case | Before | After |
-  |---|---|---|
-  | 50M Zarr v3, every cell, first k-NN rows | +1,087 MB (two 537 MB tables), 0 counted | +214 MB (array inverse), counted |
-  | 10M Zarr v3, 5M uniform share, after opening | 201 MB held, 20 MB counted | 140 MB counted (one `CellRows`) |
-  | 10M Zarr v3, every cell, edges + 21 genes, released | 488 MB held, 487 counted | unchanged |
-
-  Browser heap snapshot, 50M Zarr v3 sharded store picked, after edges: the
-  reader worker's 2,357 MB were all live `ArrayBuffer`s (no allocator
-  slack); uncounted were the open view's row pointers (400 + 400 + 200 MB)
-  and a kept index copy's pointers (42 MB), now counted.
-- **Page side at 10M** (2026-10-30): a gene crosses from the worker in its
-  sparse form when smaller, and inactive genes are kept as that form
-  alone; a gene shown on the page 66 to 70 → 6 to 10 ms of main thread,
-  a partial answer 146 → 6 ms (Node).
 
 - **The device and the platform's buffers** (2026-10-28 for the buffer sizes, Playwright
   builds on macOS arm64). On a 16 GiB Mac, Chromium 151 reports
@@ -301,14 +262,6 @@ Apple M1 Pro, 16 GB, Chromium on Metal unless stated.
   it V8's compiled code and the browser's performance timeline (heap
   snapshot diff). `tests/browser/day-of-use-lifecycle.spec.mjs` keeps it.
 
-## Tried and reverted
-
-| What | When | Result | Would need |
-|---|---|---|---|
-| Heap-percentage monitor (75 / 85 / 95%), the dimension manager's own heap check, a 5-minute periodic cleanup | replaced 2026-10-28 | Blind on every browser (above); the cleanup cleared caches on a clock whatever the memory. | Nothing: the ledger replaces them. |
-| Releasing a subsample's rank arrays after the last growth step | 2026-10-30 | Built, then removed: the next Apply had to rank again, seconds at 50M. The ranks stay, counted in `'cell rows N'`. | A case where those bytes are unexplained, which they are not. |
-| The inverse of an open subsample's rows always as a hash table | replaced 2026-10-30 | 1.07 GB at 50M cells, uncounted. Now the smaller of the table and a 4-byte-a-row array (200 MB), counted. | — |
-
 ## Known limits and open items
 
 Real platform limits the model designs around (details in
@@ -342,10 +295,6 @@ Open:
 - **WebKit counts removed records.** `navigator.storage.estimate().usage`
   did not fall in WebKit after 125 MB of arrays were collected (it fell to
   0 in Chromium and Firefox).
-- **50M reader worker, held against counted.** After the pointer fix, a
-  168 MB read held in a promise and about 250 MB of arrays with no owner in
-  the snapshot (about 418 MB in all) were still unattributed at 50M (not
-  reproduced at 10M).
 - **Not counted** (stated in {ref}`memory-budgets`): GPU objects beyond the
   working set's measured share (kept views' color stores, highlights, edge
   geometry), sharded Zarr shard indexes, and the read activity log's
